@@ -25,11 +25,15 @@ La API escucha en el puerto de la variable de entorno `PORT`. Si no está defini
 
 ## Pruebas
 
-| Comando         | Qué hace                                                                      |
-| --------------- | ----------------------------------------------------------------------------- |
-| `pnpm test`     | Ejecuta las pruebas unitarias, que están junto al código en `src/`            |
-| `pnpm test:e2e` | Ejecuta las pruebas de extremo a extremo, que están en `test/`                |
-| `pnpm test:cov` | Ejecuta las pruebas unitarias y genera el reporte de cobertura en `coverage/` |
+| Comando           | Qué hace                                                                                |
+| ----------------- | --------------------------------------------------------------------------------------- |
+| `pnpm test`       | Ejecuta las pruebas unitarias, que están junto al código en `src/`, y mide la cobertura |
+| `pnpm test:watch` | Ejecuta las pruebas unitarias cada vez que cambia un archivo, sin medir la cobertura    |
+| `pnpm test:e2e`   | Ejecuta las pruebas de extremo a extremo, que están en `test/`                          |
+
+`pnpm test` falla si la cobertura global de líneas, sentencias, funciones o ramas es menor de 80%. El reporte navegable queda en `coverage/index.html`.
+
+La prueba `src/architecture.spec.ts` comprueba que las capas `domain` y `application` solo importan archivos de esas capas, sin el framework ni librerías externas.
 
 ## Calidad del código
 
