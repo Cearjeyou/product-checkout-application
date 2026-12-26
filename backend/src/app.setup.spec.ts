@@ -1,0 +1,134 @@
+import {
+  Body,
+  Controller,
+  Get,
+  INestApplication,
+  Param,
+  Post,
+} from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { IsInt, IsString } from 'class-validator';
+import request from 'supertest';
+import { App } from 'supertest/types';
+import { setupApp } from './app.setup';
+
+class CreateItemDto {
+  @IsString()
+  name: string;
+
+  @IsInt()
+  quantity: number;
+}
+
+@Controller('items')
+class ItemsController {
+  @Get(':id')
+  findOne(@Param('id') id: number) {
+    return { id, type: typeof id };
+  }
+
+  @Post()
+  create(@Body() dto: CreateItemDto) {
+    return {
+      name: dto.name,
+      quantity: dto.quantity,
+      isDto: dto instanceof CreateItemDto,
+    };
+  }
+}
+
+describe('setupApp', () => {
+  let app: INestApplication<App>;
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({
+      controllers: [ItemsController],
+    }).compile();
+
+    app = moduleRef.createNestApplication();
+    setupApp(app);
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  describe('routes', () => {
+    it('serves controllers under /api/v1', async () => {
+      await request(app.getHttpServer()).get('/api/v1/items/7').expect(200);
+    });
+
+    it('does not serve controllers without the prefix', async () => {
+      await request(app.getHttpServer()).get('/items/7').expect(404);
+    });
+
+    it('does not serve controllers without the version', async () => {
+      await request(app.getHttpServer()).get('/api/items/7').expect(404);
+    });
+  });
+
+  describe('validation', () => {
+    it('accepts a valid body and builds the declared class', async () => {
+      const response = await request(app.getHttpServer())
+        .post('/api/v1/items')
+        .send({ name: 'lamp', quantity: 2 })
+        .expect(201);
+
+      expect(response.body).toEqual({ name: 'lamp', quantity: 2, isDto: true });
+    });
+
+    it('rejects a body with an unknown field', async () => {
+      const response = await request(app.getHttpServer())
+        .post('/api/v1/items')
+        .send({ name: 'lamp', quantity: 2, extra: true })
+        .expect(400);
+
+      expect(response.body.message).toContain(
+        'property extra should not exist',
+      );
+    });
+
+    it('rejects a body with a field of the wrong type', async () => {
+      await request(app.getHttpServer())
+        .post('/api/v1/items')
+        .send({ name: 'lamp', quantity: 'two' })
+        .expect(400);
+    });
+
+    it('converts route params to the declared type', async () => {
+      const response = await request(app.getHttpServer())
+        .get('/api/v1/items/7')
+        .expect(200);
+
+      expect(response.body).toEqual({ id: 7, type: 'number' });
+    });
+  });
+
+  describe('swagger', () => {
+    it('serves the UI at /api/docs', async () => {
+      const response = await request(app.getHttpServer())
+        .get('/api/docs')
+        .expect(200);
+
+      expect(response.headers['content-type']).toContain('text/html');
+    });
+
+    it('serves the JSON document at /api/docs-json', async () => {
+      const response = await request(app.getHttpServer())
+        .get('/api/docs-json')
+        .expect(200);
+
+      expect(response.body.info).toMatchObject({
+        title: 'Product Checkout API',
+        description:
+          'API para consultar productos, crear órdenes y pagar con tarjeta de crédito.',
+        version: '1.0',
+      });
+      expect(Object.keys(response.body.paths)).toEqual([
+        '/api/v1/items/{id}',
+        '/api/v1/items',
+      ]);
+    });
+  });
+});
