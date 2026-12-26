@@ -1,0 +1,295 @@
+// Modelo de datos de la tienda, en DBML.
+// Para ver el diagrama: pegar este archivo en https://dbdiagram.io
+// El detalle de reglas y decisiones está en data-model.md.
+// DBML no expresa los CHECK ni los índices parciales, así que van como notas.
+
+Project product_checkout {
+  database_type: 'PostgreSQL'
+  Note: 'Flujo de compra: productos, stock, clientes, transacciones y entregas. PostgreSQL 18.'
+}
+
+// ---------------------------------------------------------------------------
+// Ubicación
+// ---------------------------------------------------------------------------
+
+Table countries {
+  id uuid [pk, default: `uuidv7()`]
+  iso_code varchar(2) [not null, note: 'ISO 3166-1 de dos letras. CHECK chk_countries_iso_code_format: dos letras mayúsculas']
+  name text [not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    iso_code [unique, name: 'uq_countries_iso_code']
+  }
+
+  Note: 'Países donde la tienda entrega. Por ahora solo Colombia.'
+}
+
+Table departments {
+  id uuid [pk, default: `uuidv7()`]
+  country_id uuid [not null]
+  shipping_zone_id uuid [not null]
+  code text [not null, note: 'Código oficial. En Colombia, DANE de dos dígitos']
+  name text [not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (country_id, code) [unique, name: 'uq_departments_country_code']
+  }
+
+  Note: 'Departamentos según la Divipola del DANE. Cada uno pertenece a una zona de envío.'
+}
+
+Table cities {
+  id uuid [pk, default: `uuidv7()`]
+  department_id uuid [not null]
+  code text [not null, note: 'Código oficial. En Colombia, DANE de cinco dígitos']
+  name text [not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (department_id, code) [unique, name: 'uq_cities_department_code']
+  }
+
+  Note: 'Municipios según la Divipola del DANE.'
+}
+
+// ---------------------------------------------------------------------------
+// Tarifas
+// ---------------------------------------------------------------------------
+
+Table shipping_zones {
+  id uuid [pk, default: `uuidv7()`]
+  code text [not null, note: 'Identificador estable de la zona']
+  name text [not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    code [unique, name: 'uq_shipping_zones_code']
+  }
+
+  Note: 'Zonas de envío. Agrupan departamentos que pagan la misma tarifa.'
+}
+
+Table base_fees {
+  id uuid [pk, default: `uuidv7()`]
+  amount_in_cents bigint [not null, note: 'CHECK chk_base_fees_amount_non_negative: mayor o igual a cero']
+  currency varchar(3) [not null, note: 'ISO 4217. CHECK chk_base_fees_currency_format: tres letras mayúsculas']
+  is_active boolean [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  Note: 'Tarifa base, que se suma siempre. Índice único parcial uq_base_fees_active_currency: una sola fila activa por moneda.'
+}
+
+Table delivery_fees {
+  id uuid [pk, default: `uuidv7()`]
+  shipping_zone_id uuid [not null]
+  amount_in_cents bigint [not null, note: 'CHECK chk_delivery_fees_amount_non_negative: mayor o igual a cero']
+  currency varchar(3) [not null, note: 'ISO 4217. CHECK chk_delivery_fees_currency_format: tres letras mayúsculas']
+  is_active boolean [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  Note: 'Tarifa de envío por zona. Índice único parcial uq_delivery_fees_active_zone_currency: una sola fila activa por zona y moneda.'
+}
+
+// ---------------------------------------------------------------------------
+// Catálogo
+// ---------------------------------------------------------------------------
+
+Table products {
+  id uuid [pk, default: `uuidv7()`]
+  sku text [not null, note: 'CHECK chk_products_sku_format: mayúsculas, dígitos y guiones']
+  name text [not null]
+  description text [not null]
+  price_in_cents bigint [not null, note: 'CHECK chk_products_price_positive: mayor que cero']
+  currency varchar(3) [not null, note: 'ISO 4217. CHECK chk_products_currency_format: tres letras mayúsculas']
+  is_active boolean [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    sku [unique, name: 'uq_products_sku']
+  }
+
+  Note: 'Productos de la tienda. Se cargan con el seed.'
+}
+
+Table product_images {
+  id uuid [pk, default: `uuidv7()`]
+  product_id uuid [not null]
+  image_key text [not null, note: 'Clave del archivo en el almacenamiento, no una URL']
+  alt_text text [not null, note: 'CHECK chk_product_images_alt_text_not_blank: no vacío']
+  position smallint [not null, note: 'CHECK chk_product_images_position_positive: mayor o igual a 1']
+  width integer [not null, note: 'Píxeles. CHECK chk_product_images_width_positive: mayor que cero']
+  height integer [not null, note: 'Píxeles. CHECK chk_product_images_height_positive: mayor que cero']
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    image_key [unique, name: 'uq_product_images_image_key']
+    (product_id, position) [unique, name: 'uq_product_images_product_position']
+  }
+
+  Note: 'Imágenes de un producto, en orden. La de menor posición es la principal.'
+}
+
+Table stocks {
+  id uuid [pk, default: `uuidv7()`]
+  product_id uuid [not null]
+  quantity integer [not null, note: 'Unidades en inventario. CHECK chk_stocks_quantity_non_negative: mayor o igual a cero']
+  reserved_quantity integer [not null, default: 0, note: 'Unidades apartadas. CHECK chk_stocks_reserved_within_quantity: entre cero y quantity']
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    product_id [unique, name: 'uq_stocks_product_id']
+  }
+
+  Note: 'Unidades por producto. Disponible para la venta: quantity menos reserved_quantity.'
+}
+
+// ---------------------------------------------------------------------------
+// Compra
+// ---------------------------------------------------------------------------
+
+Table customers {
+  id uuid [pk, default: `uuidv7()`]
+  document_type text [not null, note: 'Lista validada en el código: CC, CE, NIT, PP']
+  document_number varchar(50) [not null, note: 'Normalizado. CHECK chk_customers_document_number_format: mayúsculas y dígitos']
+  verification_digit varchar(1) [note: 'Solo NIT. CHECK chk_customers_verification_digit_format: un dígito']
+  first_name varchar(100) [note: 'Personas. CHECK chk_customers_first_name_not_blank']
+  last_name varchar(100) [note: 'Personas. CHECK chk_customers_last_name_not_blank']
+  business_name varchar(200) [note: 'Empresas. CHECK chk_customers_business_name_not_blank']
+  email varchar(254) [not null, note: 'CHECK chk_customers_email_format']
+  phone varchar(16) [not null, note: 'Formato E.164. CHECK chk_customers_phone_format']
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (document_type, document_number) [unique, name: 'uq_customers_document']
+  }
+
+  Note: 'Personas o empresas que compran. CHECK chk_customers_person_or_business: nombres y apellidos, o razón social, nunca ambos ni ninguno.'
+}
+
+Table transactions {
+  id uuid [pk, default: `uuidv7()`]
+  reference text [not null, note: 'Número que ve el cliente. CHECK chk_transactions_reference_format: mayúsculas, dígitos y guiones']
+  idempotency_key uuid [not null, note: 'La genera el frontend por cada intento de pago']
+  customer_id uuid [not null]
+  customer_email varchar(254) [not null, note: 'Copia del correo usado. CHECK chk_transactions_customer_email_format']
+  status text [not null, note: 'Lista validada en el código: PENDING, APPROVED, DECLINED, ERROR']
+  terms_accepted_at timestamptz [not null]
+  subtotal_in_cents bigint [not null, note: 'CHECK chk_transactions_subtotal_positive: mayor que cero']
+  base_fee_in_cents bigint [not null, note: 'CHECK chk_transactions_base_fee_non_negative: mayor o igual a cero']
+  delivery_fee_in_cents bigint [not null, note: 'CHECK chk_transactions_delivery_fee_non_negative: mayor o igual a cero']
+  total_in_cents bigint [not null, note: 'CHECK chk_transactions_total_positive: mayor que cero']
+  currency varchar(3) [not null, note: 'ISO 4217. CHECK chk_transactions_currency_format: tres letras mayúsculas']
+  installments smallint [note: 'CHECK chk_transactions_installments_positive: mayor o igual a 1']
+  card_brand text [note: 'Lista validada en el código: VISA, MASTERCARD']
+  card_last_four varchar(4) [note: 'CHECK chk_transactions_card_last_four_format: cuatro dígitos']
+  gateway_transaction_id text [note: 'Identificador del pago en la pasarela']
+  gateway_status text [note: 'Estado tal como lo devolvió la pasarela']
+  gateway_status_message text
+  finalized_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    reference [unique, name: 'uq_transactions_reference']
+    idempotency_key [unique, name: 'uq_transactions_idempotency_key']
+    gateway_transaction_id [unique, name: 'uq_transactions_gateway_transaction_id']
+    (customer_id, created_at) [name: 'idx_transactions_customer_created']
+  }
+
+  Note: 'Una compra y su pago. Las columnas de cuotas, tarjeta y pasarela se llenan al procesar el pago.'
+}
+
+Table transaction_items {
+  id uuid [pk, default: `uuidv7()`]
+  transaction_id uuid [not null]
+  product_id uuid [not null]
+  product_sku text [not null, note: 'Copia del SKU al comprar']
+  product_name text [not null, note: 'Copia del nombre al comprar']
+  quantity integer [not null, note: 'CHECK chk_transaction_items_quantity_positive: mayor que cero']
+  unit_price_in_cents bigint [not null, note: 'CHECK chk_transaction_items_unit_price_positive: mayor que cero']
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (transaction_id, product_id) [unique, name: 'uq_transaction_items_transaction_product']
+  }
+
+  Note: 'Productos de una transacción, una fila por producto.'
+}
+
+Table deliveries {
+  id uuid [pk, default: `uuidv7()`]
+  transaction_id uuid [not null]
+  city_id uuid [not null]
+  recipient_name text [not null, note: 'Copia del nombre o razón social. CHECK chk_deliveries_recipient_name_not_blank']
+  recipient_phone varchar(16) [not null, note: 'Formato E.164. CHECK chk_deliveries_recipient_phone_format']
+  address_line varchar(200) [not null, note: 'CHECK chk_deliveries_address_line_not_blank']
+  additional_details varchar(200)
+  status text [not null, note: 'Lista validada en el código: PENDING, ASSIGNED, CANCELLED']
+  assigned_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    transaction_id [unique, name: 'uq_deliveries_transaction_id']
+  }
+
+  Note: 'Entrega de una transacción. Se crea con ella y se asigna si el pago se aprueba.'
+}
+
+// ---------------------------------------------------------------------------
+// Relaciones
+// ---------------------------------------------------------------------------
+
+Ref fk_departments_country_id: departments.country_id > countries.id
+Ref fk_departments_shipping_zone_id: departments.shipping_zone_id > shipping_zones.id
+Ref fk_cities_department_id: cities.department_id > departments.id
+Ref fk_delivery_fees_shipping_zone_id: delivery_fees.shipping_zone_id > shipping_zones.id
+Ref fk_product_images_product_id: product_images.product_id > products.id
+Ref fk_stocks_product_id: stocks.product_id - products.id
+Ref fk_transactions_customer_id: transactions.customer_id > customers.id
+Ref fk_transaction_items_transaction_id: transaction_items.transaction_id > transactions.id
+Ref fk_transaction_items_product_id: transaction_items.product_id > products.id
+Ref fk_deliveries_transaction_id: deliveries.transaction_id - transactions.id
+Ref fk_deliveries_city_id: deliveries.city_id > cities.id
+
+// ---------------------------------------------------------------------------
+// Grupos para el diagrama
+// ---------------------------------------------------------------------------
+
+TableGroup ubicacion {
+  countries
+  departments
+  cities
+}
+
+TableGroup tarifas {
+  shipping_zones
+  base_fees
+  delivery_fees
+}
+
+TableGroup catalogo {
+  products
+  product_images
+  stocks
+}
+
+TableGroup compra {
+  customers
+  transactions
+  transaction_items
+  deliveries
+}
