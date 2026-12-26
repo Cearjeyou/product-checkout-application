@@ -5,7 +5,7 @@
 
 Project product_checkout {
   database_type: 'PostgreSQL'
-  Note: 'Flujo de compra: productos, stock, clientes, transacciones y entregas. PostgreSQL 18.'
+  Note: 'Flujo de compra: productos, stock, clientes, órdenes, transacciones y entregas. PostgreSQL 18.'
 }
 
 // ---------------------------------------------------------------------------
@@ -23,7 +23,7 @@ Table countries {
     iso_code [unique, name: 'uq_countries_iso_code']
   }
 
-  Note: 'Países donde la tienda entrega. Por ahora solo Colombia.'
+  Note: 'Países donde la tienda entrega.'
 }
 
 Table departments {
@@ -79,11 +79,12 @@ Table base_fees {
   id uuid [pk, default: `uuidv7()`]
   amount_in_cents bigint [not null, note: 'CHECK chk_base_fees_amount_non_negative: mayor o igual a cero']
   currency varchar(3) [not null, note: 'ISO 4217. CHECK chk_base_fees_currency_format: tres letras mayúsculas']
-  is_active boolean [not null, default: true]
+  valid_from timestamptz [not null, default: `now()`, note: 'Inicio de la vigencia']
+  valid_to timestamptz [note: 'Fin de la vigencia. Vacío mientras la tarifa rige. CHECK chk_base_fees_valid_period: posterior a valid_from']
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 
-  Note: 'Tarifa base, que se suma siempre. Índice único parcial uq_base_fees_active_currency: una sola fila activa por moneda.'
+  Note: 'Tarifa base, que se suma a toda orden. Índice único parcial uq_base_fees_current_currency: una sola tarifa vigente por moneda.'
 }
 
 Table delivery_fees {
@@ -91,11 +92,12 @@ Table delivery_fees {
   shipping_zone_id uuid [not null]
   amount_in_cents bigint [not null, note: 'CHECK chk_delivery_fees_amount_non_negative: mayor o igual a cero']
   currency varchar(3) [not null, note: 'ISO 4217. CHECK chk_delivery_fees_currency_format: tres letras mayúsculas']
-  is_active boolean [not null, default: true]
+  valid_from timestamptz [not null, default: `now()`, note: 'Inicio de la vigencia']
+  valid_to timestamptz [note: 'Fin de la vigencia. Vacío mientras la tarifa rige. CHECK chk_delivery_fees_valid_period: posterior a valid_from']
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 
-  Note: 'Tarifa de envío por zona. Índice único parcial uq_delivery_fees_active_zone_currency: una sola fila activa por zona y moneda.'
+  Note: 'Tarifa de envío por zona. Índice único parcial uq_delivery_fees_current_zone_currency: una sola tarifa vigente por zona y moneda.'
 }
 
 // ---------------------------------------------------------------------------
@@ -143,7 +145,7 @@ Table stocks {
   id uuid [pk, default: `uuidv7()`]
   product_id uuid [not null]
   quantity integer [not null, note: 'Unidades en inventario. CHECK chk_stocks_quantity_non_negative: mayor o igual a cero']
-  reserved_quantity integer [not null, default: 0, note: 'Unidades apartadas. CHECK chk_stocks_reserved_within_quantity: entre cero y quantity']
+  reserved_quantity integer [not null, default: 0, note: 'Unidades apartadas por órdenes pendientes. CHECK chk_stocks_reserved_within_quantity: entre cero y quantity']
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 
@@ -178,18 +180,58 @@ Table customers {
   Note: 'Personas o empresas que compran. CHECK chk_customers_person_or_business: nombres y apellidos, o razón social, nunca ambos ni ninguno.'
 }
 
+Table orders {
+  id uuid [pk, default: `uuidv7()`]
+  reference text [not null, note: 'Número de orden que ve el cliente. CHECK chk_orders_reference_format: mayúsculas, dígitos y guiones']
+  idempotency_key uuid [not null, note: 'La genera el frontend por cada compra']
+  customer_id uuid [not null]
+  customer_email varchar(254) [not null, note: 'Copia del correo usado. CHECK chk_orders_customer_email_format']
+  status text [not null, note: 'Lista validada en el código: PENDING, PAID, CANCELLED, EXPIRED']
+  terms_accepted_at timestamptz [not null]
+  subtotal_in_cents bigint [not null, note: 'CHECK chk_orders_subtotal_positive: mayor que cero']
+  base_fee_in_cents bigint [not null, note: 'CHECK chk_orders_base_fee_non_negative: mayor o igual a cero']
+  delivery_fee_in_cents bigint [not null, note: 'CHECK chk_orders_delivery_fee_non_negative: mayor o igual a cero']
+  total_in_cents bigint [not null, note: 'CHECK chk_orders_total_positive: mayor que cero']
+  currency varchar(3) [not null, note: 'ISO 4217. CHECK chk_orders_currency_format: tres letras mayúsculas']
+  expires_at timestamptz [not null, note: 'Hora límite para pagar. CHECK chk_orders_expires_after_creation: posterior a created_at']
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    reference [unique, name: 'uq_orders_reference']
+    idempotency_key [unique, name: 'uq_orders_idempotency_key']
+    (customer_id, created_at) [name: 'idx_orders_customer_created']
+    (status, expires_at) [name: 'idx_orders_status_expires']
+  }
+
+  Note: 'Lo que el cliente compra: quién, cuánto debe pagar y hasta cuándo se le reservan las unidades.'
+}
+
+Table order_items {
+  id uuid [pk, default: `uuidv7()`]
+  order_id uuid [not null]
+  product_id uuid [not null]
+  product_sku text [not null, note: 'Copia del SKU al comprar']
+  product_name text [not null, note: 'Copia del nombre al comprar']
+  quantity integer [not null, note: 'CHECK chk_order_items_quantity_positive: mayor que cero']
+  unit_price_in_cents bigint [not null, note: 'CHECK chk_order_items_unit_price_positive: mayor que cero']
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (order_id, product_id) [unique, name: 'uq_order_items_order_product']
+  }
+
+  Note: 'Productos de una orden, una fila por producto.'
+}
+
 Table transactions {
   id uuid [pk, default: `uuidv7()`]
-  reference text [not null, note: 'Número que ve el cliente. CHECK chk_transactions_reference_format: mayúsculas, dígitos y guiones']
+  order_id uuid [not null]
+  reference text [not null, note: 'Número de transacción que ve el cliente. CHECK chk_transactions_reference_format: mayúsculas, dígitos y guiones']
   idempotency_key uuid [not null, note: 'La genera el frontend por cada intento de pago']
-  customer_id uuid [not null]
-  customer_email varchar(254) [not null, note: 'Copia del correo usado. CHECK chk_transactions_customer_email_format']
   status text [not null, note: 'Lista validada en el código: PENDING, APPROVED, DECLINED, ERROR']
-  terms_accepted_at timestamptz [not null]
-  subtotal_in_cents bigint [not null, note: 'CHECK chk_transactions_subtotal_positive: mayor que cero']
-  base_fee_in_cents bigint [not null, note: 'CHECK chk_transactions_base_fee_non_negative: mayor o igual a cero']
-  delivery_fee_in_cents bigint [not null, note: 'CHECK chk_transactions_delivery_fee_non_negative: mayor o igual a cero']
-  total_in_cents bigint [not null, note: 'CHECK chk_transactions_total_positive: mayor que cero']
+  amount_in_cents bigint [not null, note: 'Monto enviado a cobrar. CHECK chk_transactions_amount_positive: mayor que cero']
   currency varchar(3) [not null, note: 'ISO 4217. CHECK chk_transactions_currency_format: tres letras mayúsculas']
   installments smallint [note: 'CHECK chk_transactions_installments_positive: mayor o igual a 1']
   card_brand text [note: 'Lista validada en el código: VISA, MASTERCARD']
@@ -205,33 +247,15 @@ Table transactions {
     reference [unique, name: 'uq_transactions_reference']
     idempotency_key [unique, name: 'uq_transactions_idempotency_key']
     gateway_transaction_id [unique, name: 'uq_transactions_gateway_transaction_id']
-    (customer_id, created_at) [name: 'idx_transactions_customer_created']
+    (order_id, created_at) [name: 'idx_transactions_order_created']
   }
 
-  Note: 'Una compra y su pago. Las columnas de cuotas, tarjeta y pasarela se llenan al procesar el pago.'
-}
-
-Table transaction_items {
-  id uuid [pk, default: `uuidv7()`]
-  transaction_id uuid [not null]
-  product_id uuid [not null]
-  product_sku text [not null, note: 'Copia del SKU al comprar']
-  product_name text [not null, note: 'Copia del nombre al comprar']
-  quantity integer [not null, note: 'CHECK chk_transaction_items_quantity_positive: mayor que cero']
-  unit_price_in_cents bigint [not null, note: 'CHECK chk_transaction_items_unit_price_positive: mayor que cero']
-  created_at timestamptz [not null, default: `now()`]
-  updated_at timestamptz [not null, default: `now()`]
-
-  indexes {
-    (transaction_id, product_id) [unique, name: 'uq_transaction_items_transaction_product']
-  }
-
-  Note: 'Productos de una transacción, una fila por producto.'
+  Note: 'Un intento de pago de una orden. Una orden puede tener varios.'
 }
 
 Table deliveries {
   id uuid [pk, default: `uuidv7()`]
-  transaction_id uuid [not null]
+  order_id uuid [not null]
   city_id uuid [not null]
   recipient_name text [not null, note: 'Copia del nombre o razón social. CHECK chk_deliveries_recipient_name_not_blank']
   recipient_phone varchar(16) [not null, note: 'Formato E.164. CHECK chk_deliveries_recipient_phone_format']
@@ -243,10 +267,10 @@ Table deliveries {
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
-    transaction_id [unique, name: 'uq_deliveries_transaction_id']
+    order_id [unique, name: 'uq_deliveries_order_id']
   }
 
-  Note: 'Entrega de una transacción. Se crea con ella y se asigna si el pago se aprueba.'
+  Note: 'Entrega de una orden, una por orden.'
 }
 
 // ---------------------------------------------------------------------------
@@ -259,10 +283,11 @@ Ref fk_cities_department_id: cities.department_id > departments.id
 Ref fk_delivery_fees_shipping_zone_id: delivery_fees.shipping_zone_id > shipping_zones.id
 Ref fk_product_images_product_id: product_images.product_id > products.id
 Ref fk_stocks_product_id: stocks.product_id - products.id
-Ref fk_transactions_customer_id: transactions.customer_id > customers.id
-Ref fk_transaction_items_transaction_id: transaction_items.transaction_id > transactions.id
-Ref fk_transaction_items_product_id: transaction_items.product_id > products.id
-Ref fk_deliveries_transaction_id: deliveries.transaction_id - transactions.id
+Ref fk_orders_customer_id: orders.customer_id > customers.id
+Ref fk_order_items_order_id: order_items.order_id > orders.id
+Ref fk_order_items_product_id: order_items.product_id > products.id
+Ref fk_transactions_order_id: transactions.order_id > orders.id
+Ref fk_deliveries_order_id: deliveries.order_id - orders.id
 Ref fk_deliveries_city_id: deliveries.city_id > cities.id
 
 // ---------------------------------------------------------------------------
@@ -289,7 +314,8 @@ TableGroup catalogo {
 
 TableGroup compra {
   customers
+  orders
+  order_items
   transactions
-  transaction_items
   deliveries
 }

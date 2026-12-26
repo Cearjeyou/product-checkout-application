@@ -1,6 +1,6 @@
 # Modelo de datos
 
-Este documento describe las tablas, columnas, relaciones y restricciones que necesita el flujo de compra: ver productos y su disponibilidad, armar una compra con varios productos, pagarla con tarjeta y entregarla a domicilio. El motor es PostgreSQL 18.
+Este documento describe las tablas, columnas, relaciones y restricciones que necesita el flujo de compra: ver productos y su disponibilidad, armar una orden con varios productos, pagarla con tarjeta y entregarla a domicilio. El motor es PostgreSQL 18.
 
 El mismo modelo está en [data-model.dbml](data-model.dbml), listo para abrirlo en dbdiagram.io.
 
@@ -8,7 +8,7 @@ El mismo modelo está en [data-model.dbml](data-model.dbml), listo para abrirlo 
 
 Diagrama completo, con todas las columnas y sus tipos, exportado desde dbdiagram.io a partir del archivo DBML:
 
-![Diagrama entidad-relación con las 13 tablas del modelo y sus relaciones](data-model.png)
+![Diagrama entidad-relación con las 14 tablas del modelo y sus relaciones](data-model.png)
 
 El siguiente diagrama muestra lo mismo de forma resumida, con las claves y las columnas principales de cada tabla. El detalle completo está en la sección [Tablas](#tablas).
 
@@ -20,10 +20,11 @@ erDiagram
     shipping_zones ||--o{ delivery_fees : "cobra"
     products ||--o| stocks : "tiene disponibles"
     products ||--o{ product_images : "se muestra con"
-    products ||--o{ transaction_items : "se vende en"
-    customers ||--o{ transactions : "realiza"
-    transactions ||--|{ transaction_items : "incluye"
-    transactions ||--|| deliveries : "se entrega con"
+    products ||--o{ order_items : "se vende en"
+    customers ||--o{ orders : "realiza"
+    orders ||--|{ order_items : "incluye"
+    orders ||--o{ transactions : "se paga con"
+    orders ||--|| deliveries : "se entrega con"
     cities ||--o{ deliveries : "es destino de"
 
     countries {
@@ -53,14 +54,16 @@ erDiagram
         uuid id PK
         bigint amount_in_cents
         varchar currency
-        boolean is_active
+        timestamptz valid_from
+        timestamptz valid_to
     }
     delivery_fees {
         uuid id PK
         uuid shipping_zone_id FK
         bigint amount_in_cents
         varchar currency
-        boolean is_active
+        timestamptz valid_from
+        timestamptz valid_to
     }
     products {
         uuid id PK
@@ -92,25 +95,34 @@ erDiagram
         varchar email
         varchar phone
     }
-    transactions {
+    orders {
         uuid id PK
         text reference UK
         uuid idempotency_key UK
         uuid customer_id FK
         text status
         bigint total_in_cents
-        text gateway_transaction_id UK
+        timestamptz expires_at
     }
-    transaction_items {
+    order_items {
         uuid id PK
-        uuid transaction_id FK
+        uuid order_id FK
         uuid product_id FK
         integer quantity
         bigint unit_price_in_cents
     }
+    transactions {
+        uuid id PK
+        uuid order_id FK
+        text reference UK
+        uuid idempotency_key UK
+        text status
+        bigint amount_in_cents
+        text gateway_transaction_id UK
+    }
     deliveries {
         uuid id PK
-        uuid transaction_id FK, UK
+        uuid order_id FK, UK
         uuid city_id FK
         varchar address_line
         text status
@@ -122,11 +134,11 @@ erDiagram
 - **Nombres.** Tablas en plural y columnas en `snake_case`, en inglés. La clave primaria se llama `id`; una clave foránea lleva el nombre de la tabla en singular más `_id`.
 - **Claves primarias.** Todas las tablas usan `id uuid` con valor por defecto `uuidv7()`. La versión 7 lleva la fecha al inicio, así que los registros nuevos quedan ordenados en el índice.
 - **Columnas comunes.** Todas las tablas tienen `created_at` y `updated_at`, de tipo `timestamptz` y con valor por defecto `now()`. `updated_at` lo actualiza la aplicación en cada cambio. Las fechas se guardan en UTC.
-- **Dinero.** Enteros en centavos (`bigint`) acompañados de una columna `currency` con el código ISO 4217. No se usan tipos de coma flotante.
+- **Dinero.** Enteros en centavos (`bigint`) acompañados de una columna `currency` con el código ISO 4217, para que las operaciones sean exactas. No se usan tipos de coma flotante.
 - **Texto.** `varchar(n)` solo cuando el dato lo escribe el cliente o un estándar fija su longitud. `text` cuando lo carga el seed, lo escribe el código o lo devuelve la pasarela de pago. No se usa `char(n)`: los códigos de longitud fija son `varchar(n)` con un `CHECK` de formato.
-- **Listas de valores.** Las columnas que solo admiten ciertos valores (estados, tipo de documento y similares) no tienen restricción en la base de datos. Los valores permitidos y las transiciones se validan en el código. Están reunidos en [Listas de valores](#listas-de-valores-validadas-en-el-código).
+- **Listas de valores.** Las columnas que solo admiten ciertos valores (estados, tipo de documento y similares) no tienen restricción en la base de datos. Los valores permitidos y las transiciones se validan en el código, de modo que agregar un valor no exige una migración y las reglas de transición quedan en el dominio. Están reunidos en [Listas de valores](#listas-de-valores-validadas-en-el-código).
 - **Resto de restricciones.** Claves foráneas, unicidad, obligatoriedad, formato y reglas numéricas se declaran en la base de datos.
-- **Nombres de restricciones.** Cada restricción e índice tiene nombre propio: `pk_<tabla>`, `fk_<tabla>_<columna>`, `uq_<tabla>_<columnas>`, `chk_<tabla>_<regla>` e `idx_<tabla>_<columnas>`. El backend usa esos nombres para traducir un rechazo de la base a un error de negocio.
+- **Nombres de restricciones.** Cada restricción e índice tiene nombre propio: `pk_<tabla>`, `fk_<tabla>_<columna>`, `uq_<tabla>_<columnas>`, `chk_<tabla>_<regla>` e `idx_<tabla>_<columnas>`.
 - **Borrado.** Ninguna clave foránea borra en cascada. Un producto no se borra: se desactiva con `is_active`.
 - **Datos de tarjeta.** No se guarda el número completo, el código de seguridad ni el token de la tarjeta. Solo la marca y los últimos cuatro dígitos.
 
@@ -136,7 +148,7 @@ En las tablas que siguen, la clave primaria de cada una es `id`, con la restricc
 
 ### countries
 
-Países donde la tienda entrega. Por ahora solo Colombia.
+Países donde la tienda entrega.
 
 | Columna | Tipo | Nulo | Descripción |
 |---|---|---|---|
@@ -167,7 +179,7 @@ Zonas de envío. Cada zona agrupa departamentos que pagan la misma tarifa de env
 |---|---|
 | `uq_shipping_zones_code` | `code` es único |
 
-Las zonas son datos, no una lista de valores del código: agregar una zona es insertar una fila.
+Las zonas son datos, no una lista de valores del código.
 
 ### departments
 
@@ -191,7 +203,7 @@ Departamentos del país según la Divipola del DANE. Cada uno pertenece a una zo
 
 ### cities
 
-Municipios según la Divipola del DANE. El formulario de entrega los muestra filtrados por departamento.
+Municipios según la Divipola del DANE.
 
 | Columna | Tipo | Nulo | Descripción |
 |---|---|---|---|
@@ -209,28 +221,28 @@ Municipios según la Divipola del DANE. El formulario de entrega los muestra fil
 
 ### base_fees
 
-Tarifa base, que se suma siempre a cualquier compra. Una fila marcada como activa es la que rige; las anteriores quedan como historial, ordenadas por `created_at`.
+Tarifa base, que se suma a toda orden. Cada fila tiene un periodo de vigencia.
 
 | Columna | Tipo | Nulo | Descripción |
 |---|---|---|---|
 | `id` | `uuid` | no | Clave primaria |
 | `amount_in_cents` | `bigint` | no | Valor de la tarifa |
 | `currency` | `varchar(3)` | no | Código ISO 4217 |
-| `is_active` | `boolean` | no | Por defecto `true`. Indica si es la tarifa que rige hoy |
-| `created_at` | `timestamptz` | no | Desde cuándo rige |
-| `updated_at` | `timestamptz` | no | Al desactivarla, cuándo dejó de regir |
+| `valid_from` | `timestamptz` | no | Inicio de la vigencia. Por defecto `now()` |
+| `valid_to` | `timestamptz` | sí | Fin de la vigencia. Vacío mientras la tarifa rige |
+| `created_at` | `timestamptz` | no | |
+| `updated_at` | `timestamptz` | no | |
 
 | Restricción | Regla |
 |---|---|
 | `chk_base_fees_amount_non_negative` | `CHECK (amount_in_cents >= 0)` |
 | `chk_base_fees_currency_format` | `CHECK (currency ~ '^[A-Z]{3}$')` |
-| `uq_base_fees_active_currency` | Índice único sobre `currency`, solo en filas con `is_active` verdadero. Garantiza una sola tarifa base activa por moneda |
-
-Las filas no se editan, se reemplazan: cambiar el valor es desactivar la fila actual e insertar una nueva en la misma operación.
+| `chk_base_fees_valid_period` | `CHECK (valid_to IS NULL OR valid_to > valid_from)` |
+| `uq_base_fees_current_currency` | Índice único sobre `currency`, solo en filas con `valid_to` vacío. Una sola tarifa base vigente por moneda |
 
 ### delivery_fees
 
-Tarifa de envío de cada zona. Mismo diseño que `base_fees`.
+Tarifa de envío de cada zona. Cada fila tiene un periodo de vigencia.
 
 | Columna | Tipo | Nulo | Descripción |
 |---|---|---|---|
@@ -238,20 +250,22 @@ Tarifa de envío de cada zona. Mismo diseño que `base_fees`.
 | `shipping_zone_id` | `uuid` | no | Zona a la que aplica |
 | `amount_in_cents` | `bigint` | no | Valor del envío. Cero significa envío gratis |
 | `currency` | `varchar(3)` | no | Código ISO 4217 |
-| `is_active` | `boolean` | no | Por defecto `true`. Indica si es la tarifa que rige hoy para esa zona |
-| `created_at` | `timestamptz` | no | Desde cuándo rige |
-| `updated_at` | `timestamptz` | no | Al desactivarla, cuándo dejó de regir |
+| `valid_from` | `timestamptz` | no | Inicio de la vigencia. Por defecto `now()` |
+| `valid_to` | `timestamptz` | sí | Fin de la vigencia. Vacío mientras la tarifa rige |
+| `created_at` | `timestamptz` | no | |
+| `updated_at` | `timestamptz` | no | |
 
 | Restricción | Regla |
 |---|---|
 | `fk_delivery_fees_shipping_zone_id` | `shipping_zone_id` existe en `shipping_zones` |
 | `chk_delivery_fees_amount_non_negative` | `CHECK (amount_in_cents >= 0)` |
 | `chk_delivery_fees_currency_format` | `CHECK (currency ~ '^[A-Z]{3}$')` |
-| `uq_delivery_fees_active_zone_currency` | Índice único sobre (`shipping_zone_id`, `currency`), solo en filas con `is_active` verdadero. Garantiza una sola tarifa activa por zona y moneda |
+| `chk_delivery_fees_valid_period` | `CHECK (valid_to IS NULL OR valid_to > valid_from)` |
+| `uq_delivery_fees_current_zone_currency` | Índice único sobre (`shipping_zone_id`, `currency`), solo en filas con `valid_to` vacío. Una sola tarifa vigente por zona y moneda |
 
 ### products
 
-Productos que vende la tienda. Se cargan con el seed; la API no permite crearlos ni editarlos.
+Productos que vende la tienda. Se cargan con el seed.
 
 | Columna | Tipo | Nulo | Descripción |
 |---|---|---|---|
@@ -259,9 +273,9 @@ Productos que vende la tienda. Se cargan con el seed; la API no permite crearlos
 | `sku` | `text` | no | Código legible del producto, por ejemplo `CAM-001` |
 | `name` | `text` | no | Nombre |
 | `description` | `text` | no | Descripción |
-| `price_in_cents` | `bigint` | no | Precio unitario vigente |
+| `price_in_cents` | `bigint` | no | Precio unitario |
 | `currency` | `varchar(3)` | no | Código ISO 4217 |
-| `is_active` | `boolean` | no | Por defecto `true`. En `false` el producto deja de mostrarse y de venderse, y conserva su historial |
+| `is_active` | `boolean` | no | Por defecto `true`. Indica si el producto se muestra y se vende |
 | `created_at` | `timestamptz` | no | |
 | `updated_at` | `timestamptz` | no | |
 
@@ -271,8 +285,6 @@ Productos que vende la tienda. Se cargan con el seed; la API no permite crearlos
 | `chk_products_sku_format` | `CHECK (sku ~ '^[A-Z0-9-]+$')` |
 | `chk_products_price_positive` | `CHECK (price_in_cents > 0)` |
 | `chk_products_currency_format` | `CHECK (currency ~ '^[A-Z]{3}$')` |
-
-El precio se actualiza en la misma fila. El historial lo conserva cada compra, que guarda el precio cobrado.
 
 ### product_images
 
@@ -300,7 +312,7 @@ Imágenes de un producto, en orden. La de menor posición es la principal.
 | `chk_product_images_width_positive` | `CHECK (width > 0)` |
 | `chk_product_images_height_positive` | `CHECK (height > 0)` |
 
-Las imágenes se preparan cuadradas y en formato WebP. Es una regla de producción de las imágenes, no una restricción de la base de datos. El ancho y el alto se guardan para que el navegador reserve el espacio antes de descargar la imagen.
+Las imágenes se preparan cuadradas y en formato WebP. Es una regla de producción de las imágenes, no una restricción de la base de datos.
 
 ### stocks
 
@@ -311,9 +323,9 @@ Unidades de cada producto, una fila por producto. Lo disponible para la venta es
 | `id` | `uuid` | no | Clave primaria |
 | `product_id` | `uuid` | no | Producto al que corresponde |
 | `quantity` | `integer` | no | Unidades que hay en inventario |
-| `reserved_quantity` | `integer` | no | Por defecto `0`. Unidades apartadas por transacciones pendientes |
+| `reserved_quantity` | `integer` | no | Por defecto `0`. Unidades apartadas por órdenes pendientes |
 | `created_at` | `timestamptz` | no | |
-| `updated_at` | `timestamptz` | no | Última vez que cambió el inventario |
+| `updated_at` | `timestamptz` | no | |
 
 | Restricción | Regla |
 |---|---|
@@ -354,27 +366,86 @@ Personas o empresas que compran. La identidad es el documento: mismo tipo y núm
 | `chk_customers_email_format` | `CHECK (email ~ '^[^@[:space:]]+@[^@[:space:]]+$')` |
 | `chk_customers_phone_format` | `CHECK (phone ~ '^\+[1-9][0-9]{6,14}$')` |
 
-El código valida lo que depende del tipo de documento: que un NIT traiga razón social y dígito de verificación, que los demás tipos traigan nombres y apellidos, y la longitud y el formato propios de cada tipo. También valida el teléfono con una librería de numeración telefónica.
+Lo que depende del tipo de documento lo valida el código: razón social y dígito de verificación para un NIT, nombres y apellidos para los demás tipos.
 
-Cuando un cliente existente vuelve a comprar con otros datos de contacto, esta fila se actualiza. El historial no cambia, porque cada compra guarda su propia copia en `transactions.customer_email`, `deliveries.recipient_name` y `deliveries.recipient_phone`.
+Cada orden guarda su propia copia de los datos de contacto en `orders.customer_email`, `deliveries.recipient_name` y `deliveries.recipient_phone`.
 
-### transactions
+### orders
 
-Una compra y su pago. Nace en estado pendiente al pulsar el botón de pago y llega a un estado final una sola vez. Un reintento tras un rechazo es una transacción nueva.
+Lo que el cliente compra: quién, cuánto debe pagar y hasta cuándo se le reservan las unidades. Los productos están en `order_items`, los intentos de pago en `transactions` y el destino en `deliveries`.
 
 | Columna | Tipo | Nulo | Descripción |
 |---|---|---|---|
 | `id` | `uuid` | no | Clave primaria |
-| `reference` | `text` | no | Número de transacción que ve el cliente y que se envía a la pasarela de pago |
-| `idempotency_key` | `uuid` | no | Clave que genera el frontend por cada intento de pago |
+| `reference` | `text` | no | Número de orden que ve el cliente |
+| `idempotency_key` | `uuid` | no | Clave que genera el frontend por cada compra |
 | `customer_id` | `uuid` | no | Cliente que compra |
-| `customer_email` | `varchar(254)` | no | Copia del correo usado en esta compra |
-| `status` | `text` | no | Estado de la transacción. Lista de valores validada en el código |
+| `customer_email` | `varchar(254)` | no | Copia del correo usado en esta orden |
+| `status` | `text` | no | Estado de la orden. Lista de valores validada en el código |
 | `terms_accepted_at` | `timestamptz` | no | Momento en que el cliente aceptó los términos y el tratamiento de datos |
 | `subtotal_in_cents` | `bigint` | no | Suma de los ítems |
-| `base_fee_in_cents` | `bigint` | no | Tarifa base cobrada |
-| `delivery_fee_in_cents` | `bigint` | no | Tarifa de envío cobrada |
-| `total_in_cents` | `bigint` | no | Total cobrado |
+| `base_fee_in_cents` | `bigint` | no | Tarifa base |
+| `delivery_fee_in_cents` | `bigint` | no | Tarifa de envío |
+| `total_in_cents` | `bigint` | no | Total a pagar |
+| `currency` | `varchar(3)` | no | Código ISO 4217 |
+| `expires_at` | `timestamptz` | no | Hora límite para pagar |
+| `created_at` | `timestamptz` | no | |
+| `updated_at` | `timestamptz` | no | |
+
+| Restricción | Regla |
+|---|---|
+| `fk_orders_customer_id` | `customer_id` existe en `customers` |
+| `uq_orders_reference` | `reference` es único. No hay dos órdenes con el mismo número |
+| `uq_orders_idempotency_key` | `idempotency_key` es único. Una compra repetida no crea otra orden |
+| `chk_orders_reference_format` | `CHECK (reference ~ '^[A-Z0-9-]+$')` |
+| `chk_orders_customer_email_format` | `CHECK (customer_email ~ '^[^@[:space:]]+@[^@[:space:]]+$')` |
+| `chk_orders_subtotal_positive` | `CHECK (subtotal_in_cents > 0)` |
+| `chk_orders_base_fee_non_negative` | `CHECK (base_fee_in_cents >= 0)` |
+| `chk_orders_delivery_fee_non_negative` | `CHECK (delivery_fee_in_cents >= 0)` |
+| `chk_orders_total_positive` | `CHECK (total_in_cents > 0)` |
+| `chk_orders_currency_format` | `CHECK (currency ~ '^[A-Z]{3}$')` |
+| `chk_orders_expires_after_creation` | `CHECK (expires_at > created_at)` |
+| `idx_orders_customer_created` | Índice sobre (`customer_id`, `created_at`) |
+| `idx_orders_status_expires` | Índice sobre (`status`, `expires_at`) |
+
+### order_items
+
+Productos de una orden, una fila por producto, con la cantidad y los datos del producto tal como estaban al comprar.
+
+| Columna | Tipo | Nulo | Descripción |
+|---|---|---|---|
+| `id` | `uuid` | no | Clave primaria |
+| `order_id` | `uuid` | no | Orden a la que pertenece |
+| `product_id` | `uuid` | no | Producto comprado |
+| `product_sku` | `text` | no | Copia del SKU al momento de la compra |
+| `product_name` | `text` | no | Copia del nombre al momento de la compra |
+| `quantity` | `integer` | no | Unidades compradas |
+| `unit_price_in_cents` | `bigint` | no | Precio unitario cobrado |
+| `created_at` | `timestamptz` | no | |
+| `updated_at` | `timestamptz` | no | |
+
+| Restricción | Regla |
+|---|---|
+| `fk_order_items_order_id` | `order_id` existe en `orders` |
+| `fk_order_items_product_id` | `product_id` existe en `products` |
+| `uq_order_items_order_product` | (`order_id`, `product_id`) es único. Un producto aparece una sola vez por orden, con su cantidad |
+| `chk_order_items_quantity_positive` | `CHECK (quantity > 0)` |
+| `chk_order_items_unit_price_positive` | `CHECK (unit_price_in_cents > 0)` |
+
+Los ítems usan la moneda de su orden. El total de una línea no se guarda: es la cantidad por el precio unitario.
+
+### transactions
+
+Un intento de pago de una orden. Una orden puede tener varios.
+
+| Columna | Tipo | Nulo | Descripción |
+|---|---|---|---|
+| `id` | `uuid` | no | Clave primaria |
+| `order_id` | `uuid` | no | Orden que se intenta cobrar |
+| `reference` | `text` | no | Número de transacción que ve el cliente y que se envía a la pasarela de pago |
+| `idempotency_key` | `uuid` | no | Clave que genera el frontend por cada intento de pago |
+| `status` | `text` | no | Estado de la transacción. Lista de valores validada en el código |
+| `amount_in_cents` | `bigint` | no | Monto enviado a cobrar en este intento |
 | `currency` | `varchar(3)` | no | Código ISO 4217 |
 | `installments` | `smallint` | sí | Número de cuotas |
 | `card_brand` | `text` | sí | Marca de la tarjeta. Lista de valores validada en el código |
@@ -388,59 +459,27 @@ Una compra y su pago. Nace en estado pendiente al pulsar el botón de pago y lle
 
 | Restricción | Regla |
 |---|---|
-| `fk_transactions_customer_id` | `customer_id` existe en `customers` |
-| `uq_transactions_reference` | `reference` es único |
-| `uq_transactions_idempotency_key` | `idempotency_key` es único |
-| `uq_transactions_gateway_transaction_id` | `gateway_transaction_id` es único |
+| `fk_transactions_order_id` | `order_id` existe en `orders` |
+| `uq_transactions_reference` | `reference` es único. No hay dos transacciones con el mismo número |
+| `uq_transactions_idempotency_key` | `idempotency_key` es único. Un intento de pago repetido no crea otra transacción |
+| `uq_transactions_gateway_transaction_id` | `gateway_transaction_id` es único. Un pago de la pasarela corresponde a una sola transacción |
 | `chk_transactions_reference_format` | `CHECK (reference ~ '^[A-Z0-9-]+$')` |
-| `chk_transactions_customer_email_format` | `CHECK (customer_email ~ '^[^@[:space:]]+@[^@[:space:]]+$')` |
-| `chk_transactions_subtotal_positive` | `CHECK (subtotal_in_cents > 0)` |
-| `chk_transactions_base_fee_non_negative` | `CHECK (base_fee_in_cents >= 0)` |
-| `chk_transactions_delivery_fee_non_negative` | `CHECK (delivery_fee_in_cents >= 0)` |
-| `chk_transactions_total_positive` | `CHECK (total_in_cents > 0)` |
+| `chk_transactions_amount_positive` | `CHECK (amount_in_cents > 0)` |
 | `chk_transactions_currency_format` | `CHECK (currency ~ '^[A-Z]{3}$')` |
 | `chk_transactions_installments_positive` | `CHECK (installments >= 1)` |
 | `chk_transactions_card_last_four_format` | `CHECK (card_last_four ~ '^[0-9]{4}$')` |
-| `idx_transactions_customer_created` | Índice sobre (`customer_id`, `created_at`), para listar las compras de un cliente |
+| `idx_transactions_order_created` | Índice sobre (`order_id`, `created_at`) |
 
-Las columnas de cuotas, tarjeta y pasarela están vacías mientras la transacción está pendiente. Se llenan al procesar el pago.
-
-El código valida que el total sea la suma de subtotal, tarifa base y envío, que solo una transacción pendiente pase a un estado final, y que al hacerlo se llene `finalized_at`.
-
-### transaction_items
-
-Productos incluidos en una transacción, una fila por producto, con la cantidad y los datos del producto tal como estaban al comprar.
-
-| Columna | Tipo | Nulo | Descripción |
-|---|---|---|---|
-| `id` | `uuid` | no | Clave primaria |
-| `transaction_id` | `uuid` | no | Transacción a la que pertenece |
-| `product_id` | `uuid` | no | Producto comprado |
-| `product_sku` | `text` | no | Copia del SKU al momento de la compra |
-| `product_name` | `text` | no | Copia del nombre al momento de la compra |
-| `quantity` | `integer` | no | Unidades compradas |
-| `unit_price_in_cents` | `bigint` | no | Precio unitario cobrado |
-| `created_at` | `timestamptz` | no | |
-| `updated_at` | `timestamptz` | no | |
-
-| Restricción | Regla |
-|---|---|
-| `fk_transaction_items_transaction_id` | `transaction_id` existe en `transactions` |
-| `fk_transaction_items_product_id` | `product_id` existe en `products` |
-| `uq_transaction_items_transaction_product` | (`transaction_id`, `product_id`) es único. Un producto aparece una sola vez por transacción, con su cantidad |
-| `chk_transaction_items_quantity_positive` | `CHECK (quantity > 0)` |
-| `chk_transaction_items_unit_price_positive` | `CHECK (unit_price_in_cents > 0)` |
-
-Los ítems usan la moneda de su transacción. El total de una línea no se guarda: es la cantidad por el precio unitario.
+Las columnas de cuotas, tarjeta y pasarela están vacías mientras la transacción está pendiente.
 
 ### deliveries
 
-Entrega de una transacción. Se crea junto con ella, con la dirección que escribió el cliente, y se asigna solo si el pago se aprueba.
+Entrega de una orden, una por orden, con la dirección que escribió el cliente.
 
 | Columna | Tipo | Nulo | Descripción |
 |---|---|---|---|
 | `id` | `uuid` | no | Clave primaria |
-| `transaction_id` | `uuid` | no | Transacción que se entrega |
+| `order_id` | `uuid` | no | Orden que se entrega |
 | `city_id` | `uuid` | no | Ciudad de destino. El departamento y el país se obtienen a través de ella |
 | `recipient_name` | `text` | no | Copia del nombre o la razón social de quien recibe |
 | `recipient_phone` | `varchar(16)` | no | Copia del teléfono de contacto, en formato E.164 |
@@ -453,94 +492,49 @@ Entrega de una transacción. Se crea junto con ella, con la dirección que escri
 
 | Restricción | Regla |
 |---|---|
-| `fk_deliveries_transaction_id` | `transaction_id` existe en `transactions` |
+| `fk_deliveries_order_id` | `order_id` existe en `orders` |
 | `fk_deliveries_city_id` | `city_id` existe en `cities` |
-| `uq_deliveries_transaction_id` | `transaction_id` es único. Una entrega por transacción |
+| `uq_deliveries_order_id` | `order_id` es único. Una entrega por orden |
 | `chk_deliveries_recipient_name_not_blank` | `CHECK (btrim(recipient_name) <> '')` |
 | `chk_deliveries_recipient_phone_format` | `CHECK (recipient_phone ~ '^\+[1-9][0-9]{6,14}$')` |
 | `chk_deliveries_address_line_not_blank` | `CHECK (btrim(address_line) <> '')` |
 
-El cliente de una entrega se obtiene a través de su transacción.
+El cliente de una entrega se obtiene a través de su orden.
 
 ## Listas de valores validadas en el código
 
 | Columna | Valores | Transiciones |
 |---|---|---|
+| `orders.status` | `PENDING`, `PAID`, `CANCELLED`, `EXPIRED` | De `PENDING` a cualquiera de los otros tres. Un estado final no cambia |
 | `transactions.status` | `PENDING`, `APPROVED`, `DECLINED`, `ERROR` | De `PENDING` a cualquiera de los otros tres. Un estado final no cambia |
-| `deliveries.status` | `PENDING`, `ASSIGNED`, `CANCELLED` | De `PENDING` a `ASSIGNED` si el pago se aprueba, o a `CANCELLED` si se rechaza o falla |
+| `deliveries.status` | `PENDING`, `ASSIGNED`, `CANCELLED` | De `PENDING` a `ASSIGNED` cuando la orden queda `PAID`, o a `CANCELLED` cuando queda `CANCELLED` o `EXPIRED` |
 | `customers.document_type` | `CC`, `CE`, `NIT`, `PP` | |
 | `transactions.card_brand` | `VISA`, `MASTERCARD` | |
 | `currency`, en todas las tablas | `COP` | |
 
 `transactions.gateway_status` no es una lista propia: guarda el texto que devuelve la pasarela.
 
-## Reglas que el modelo garantiza
-
-### No vender más unidades de las disponibles
-
-Las unidades se apartan al crear la transacción pendiente, antes de cobrar. La reserva es una sola sentencia condicionada:
-
-```sql
-UPDATE stocks
-SET reserved_quantity = reserved_quantity + :units
-WHERE product_id = :product_id
-  AND quantity - reserved_quantity >= :units;
-```
-
-Si la sentencia no modifica ninguna fila, no había unidades suficientes y la transacción no se crea. Dos compras simultáneas no pueden apartar las mismas unidades, y `chk_stocks_reserved_within_quantity` es la última barrera.
-
-| Momento | `quantity` | `reserved_quantity` |
-|---|---|---|
-| Se crea la transacción pendiente | no cambia | sube en las unidades compradas |
-| El pago se aprueba | baja en las unidades compradas | baja en las unidades compradas |
-| El pago se rechaza o falla | no cambia | baja en las unidades compradas |
-
-El inventario solo cambia cuando el pago se aprueba. Las unidades que tiene apartadas una transacción pendiente son las cantidades de sus `transaction_items`.
-
-### Idempotencia
-
-- **Crear la transacción.** `idempotency_key` es única. Un doble clic o un reintento de red envía la misma clave y recibe la transacción que ya existe.
-- **Cobrar.** `reference` y `gateway_transaction_id` son únicas. Una transacción no se envía dos veces a la pasarela.
-- **Aplicar el resultado.** El paso a un estado final se hace con una actualización condicionada a que el estado siga siendo `PENDING`. Si no modifica ninguna fila, el resultado ya se había aplicado y el stock no se mueve otra vez.
-
-### Calcular el total
-
-El backend calcula los montos; los que envíe el cliente se ignoran.
-
-1. El subtotal es la suma de cantidad por precio de cada producto.
-2. La tarifa base es la fila activa de `base_fees`.
-3. La tarifa de envío sale de la ciudad de destino: su departamento pertenece a una zona, y la zona tiene una fila activa en `delivery_fees`.
-4. La transacción guarda copia de los tres montos y del total.
-
-Si falta una tarifa activa, el cálculo responde con un error y no cobra cero.
-
-### Reconstruir una compra
+## Cómo reconstruir una compra
 
 | Pregunta | Dónde está la respuesta |
 |---|---|
-| Quién compró | `transactions.customer_id` y `transactions.customer_email` |
-| Qué compró | `transaction_items`: producto, SKU y nombre copiados, cantidad y precio unitario |
-| Cuánto pagó | `subtotal_in_cents`, `base_fee_in_cents`, `delivery_fee_in_cents` y `total_in_cents` |
-| En qué estado quedó el pago | `status`, `gateway_status`, `gateway_status_message` y `finalized_at` |
+| Quién compró | `orders.customer_id` y `orders.customer_email` |
+| Qué compró | `order_items`: producto, SKU y nombre copiados, cantidad y precio unitario |
+| Cuánto pagó | `orders`: `subtotal_in_cents`, `base_fee_in_cents`, `delivery_fee_in_cents` y `total_in_cents` |
+| En qué estado quedó el pago | `orders.status` y, por cada intento, `transactions`: `status`, `gateway_status`, `gateway_status_message` y `finalized_at` |
 | A dónde se entrega | `deliveries`: destinatario, dirección y ciudad, con su departamento y país |
 
 ## Decisiones de diseño
 
 | Decisión | Motivo |
 |---|---|
-| La transacción es la compra y su pago, con sus ítems | Coincide con los recursos que debe exponer la API y evita una tabla de órdenes que el flujo no necesita |
+| La compra se separa en una orden y sus transacciones | Una orden es lo que se compra y una transacción es un intento de pagarla. Un reintento no repite productos ni dirección |
 | El stock vive en su propia tabla | Separa el catálogo, que casi no cambia, del inventario, que cambia en cada venta |
-| Las unidades se reservan antes de cobrar | Evita cobrar un pedido que ya no tiene unidades, y avisa al cliente antes de pagar |
+| El stock distingue unidades en inventario y unidades reservadas | Permite apartar las unidades de una orden pendiente sin tocar el inventario, que solo cambia con una venta aprobada |
 | El cliente se identifica por documento | Es un dato estable de la persona o empresa. El correo se comparte entre familiares o entre una persona y su empresa |
-| Cada compra guarda copia de contacto, precios y nombres | Una compra posterior o un cambio en el catálogo no altera lo que ya se vendió |
-| La entrega se crea con la transacción | La dirección vive en un solo lugar y la entrega tiene su propio ciclo de vida |
+| Cada orden guarda copia de contacto, precios y nombres | Una compra posterior o un cambio en el catálogo no altera lo que ya se vendió |
+| La entrega es una tabla aparte y pertenece a la orden, una por orden | La dirección vive en un solo lugar, no se repite en cada intento de pago, y la entrega tiene su propio estado |
 | Departamentos y ciudades son tablas con códigos DANE | El formulario ofrece listas en vez de texto libre y la base de datos garantiza que la ciudad existe |
 | El envío se cobra por zonas, con una clave foránea en el departamento | Se mantienen pocos precios, y la base garantiza que cada departamento tenga exactamente una zona |
 | La tarifa base y la de envío están en tablas separadas | Cada tabla guarda un solo tipo de dato y todas sus columnas son obligatorias |
-| Las tarifas se versionan con un indicador de activa | Una sola columna dice cuál rige, y la base impide dos activas a la vez |
-| Las listas de valores se validan en el código | Agregar un estado no exige una migración, y las reglas de transición quedan en el dominio |
-| UUID versión 7 generado por la base de datos | Identificadores no adivinables que además mantienen el índice ordenado al crecer |
-| Dinero en centavos enteros | Las operaciones son exactas sin librerías de decimales. El adaptador de la pasarela convierte al formato que ella pida |
-| Teléfono en formato E.164 | Un mismo número se guarda siempre igual y sirve para cualquier país |
-| Se guarda la clave de la imagen, no su URL | La misma base de datos sirve en cualquier ambiente y se puede cambiar de almacenamiento sin tocar datos |
-| Varias imágenes por producto, ordenadas por posición | Un solo dato define el orden y cuál es la principal |
+| Cada tarifa tiene fechas de vigencia | Queda registrado qué tarifa regía en cada momento, y la base impide dos vigentes a la vez |
