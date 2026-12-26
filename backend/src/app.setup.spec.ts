@@ -5,6 +5,7 @@ import {
   INestApplication,
   Param,
   Post,
+  VERSION_NEUTRAL,
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { IsInt, IsString } from 'class-validator';
@@ -37,12 +38,20 @@ class ItemsController {
   }
 }
 
+@Controller({ path: 'health', version: VERSION_NEUTRAL })
+class HealthController {
+  @Get()
+  check() {
+    return { status: 'ok' };
+  }
+}
+
 describe('setupApp', () => {
   let app: INestApplication<App>;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
-      controllers: [ItemsController],
+      controllers: [ItemsController, HealthController],
     }).compile();
 
     app = moduleRef.createNestApplication();
@@ -65,6 +74,14 @@ describe('setupApp', () => {
 
     it('does not serve controllers without the version', async () => {
       await request(app.getHttpServer()).get('/api/items/7').expect(404);
+    });
+
+    it('serves the health check without prefix or version', async () => {
+      await request(app.getHttpServer()).get('/health').expect(200);
+    });
+
+    it('does not serve the health check under /api/v1', async () => {
+      await request(app.getHttpServer()).get('/api/v1/health').expect(404);
     });
   });
 
@@ -125,9 +142,10 @@ describe('setupApp', () => {
           'API para consultar productos, crear órdenes y pagar con tarjeta de crédito.',
         version: '1.0',
       });
-      expect(Object.keys(response.body.paths)).toEqual([
-        '/api/v1/items/{id}',
+      expect(Object.keys(response.body.paths).sort()).toEqual([
         '/api/v1/items',
+        '/api/v1/items/{id}',
+        '/health',
       ]);
     });
   });
