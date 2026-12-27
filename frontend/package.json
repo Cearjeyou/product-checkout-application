@@ -41,6 +41,7 @@
     "typescript": "7.1.2",
     "vite": "8.4.6"
   },
+  "packageManager": "pnpm@12.11.2",
   "devEngines": {
     "runtime": {
       "name": "node",
