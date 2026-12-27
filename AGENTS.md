@@ -4,6 +4,8 @@
 
 `backend/` and `frontend/` are separate pnpm projects. Run each command inside the project's folder.
 
+Each project pins its Node version in `.nvmrc` and nothing checks it: activate that version, for example with `fnm use`, before running the commands.
+
 | Purpose                  | `backend/`                          | `frontend/`                         |
 | ------------------------ | ----------------------------------- | ----------------------------------- |
 | Install dependencies     | `pnpm install`                      | `pnpm install`                      |

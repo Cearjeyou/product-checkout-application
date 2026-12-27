@@ -5,7 +5,7 @@ Aplicación web del proyecto, construida con React 19, Vite 8 y TypeScript, con 
 ## Requisitos
 
 - [pnpm](https://pnpm.io) 12. El campo `packageManager` de `package.json` fija la versión 12.11.2.
-- Node.js 24. pnpm descarga la versión fijada en `package.json` al instalar las dependencias; no hace falta instalarla aparte.
+- Node.js 24.24.0, la versión fijada en `.nvmrc`. Un gestor de versiones como [fnm](https://github.com/Schniz/fnm) o [nvm](https://github.com/nvm-sh/nvm) la instala y la activa a partir de ese archivo.
 
 ## Instalación
 
