@@ -4,7 +4,7 @@ API del proyecto, construida con NestJS 12 sobre Express y TypeScript.
 
 ## Requisitos
 
-- [pnpm](https://pnpm.io) 12.
+- [pnpm](https://pnpm.io) 12. El campo `packageManager` de `package.json` fija la versión 12.11.2.
 - Node.js 24. pnpm descarga la versión fijada en `package.json` al instalar las dependencias; no hace falta instalarla aparte.
 
 ## Instalación
@@ -37,7 +37,12 @@ La prueba `src/architecture.spec.ts` comprueba que las capas `domain` y `applica
 
 ## Calidad del código
 
-| Comando       | Qué hace                          |
-| ------------- | --------------------------------- |
-| `pnpm lint`   | Revisa el código con oxlint       |
-| `pnpm format` | Da formato al código con Prettier |
+| Comando             | Qué hace                                            |
+| ------------------- | --------------------------------------------------- |
+| `pnpm lint`         | Revisa el código con oxlint                         |
+| `pnpm format`       | Da formato a los archivos del proyecto con Prettier |
+| `pnpm format:check` | Comprueba el formato sin modificar archivos         |
+
+`pnpm lint` falla con cualquier hallazgo de la categoría `correctness` de oxlint, que incluye reglas basadas en los tipos de TypeScript.
+
+El workflow de GitHub Actions `.github/workflows/ci.yml` ejecuta el lint, la comprobación de formato, las pruebas y la compilación en cada pull request hacia `develop` y `main`.

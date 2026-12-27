@@ -11,12 +11,13 @@
 | One test file            | `pnpm test <file> --coverage=false` | `pnpm test <file> --coverage=false` |
 | End-to-end tests         | `pnpm test:e2e`                     |                                     |
 | Lint                     | `pnpm lint`                         | `pnpm lint`                         |
-| Format                   | `pnpm format`                       |                                     |
+| Format                   | `pnpm format`                       | `pnpm format`                       |
+| Format check             | `pnpm format:check`                 | `pnpm format:check`                 |
 | Type check and build     | `pnpm build`                        | `pnpm build`                        |
 
 A single test file needs `--coverage=false`: with coverage on, the run fails the 80% threshold even when the test passes.
 
-Before reporting a change as done, run the tests, the lint and the build of each project it touches.
+Before reporting a change as done, run the tests, the lint, the format check and the build of each project it touches.
 
 ## Dependencies
 
