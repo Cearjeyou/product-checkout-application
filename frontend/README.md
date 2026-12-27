@@ -1,0 +1,60 @@
+# Frontend
+
+Aplicación web del proyecto, construida con React 19, Vite 8 y TypeScript, con estilos de Tailwind CSS 4.
+
+## Requisitos
+
+- [pnpm](https://pnpm.io) 12.
+- Node.js 24. pnpm descarga la versión fijada en `package.json` al instalar las dependencias; no hace falta instalarla aparte.
+
+## Instalación
+
+```bash
+pnpm install
+```
+
+## Ejecución
+
+| Comando        | Qué hace                                               |
+| -------------- | ------------------------------------------------------ |
+| `pnpm dev`     | Levanta la app y la actualiza cuando cambia un archivo |
+| `pnpm build`   | Revisa los tipos y compila la app en `dist/`           |
+| `pnpm preview` | Sirve la versión compilada                             |
+
+`pnpm dev` deja la app en `http://localhost:5173`.
+
+## Pruebas
+
+| Comando           | Qué hace                                                                      |
+| ----------------- | ----------------------------------------------------------------------------- |
+| `pnpm test`       | Ejecuta las pruebas, que están junto al código en `src/`, y mide la cobertura |
+| `pnpm test:watch` | Ejecuta las pruebas cada vez que cambia un archivo, sin medir la cobertura    |
+
+Las pruebas usan Jest y React Testing Library. Cada archivo de prueba lleva el nombre del archivo que prueba y termina en `.test.tsx` o `.test.ts`.
+
+`pnpm test` falla si la cobertura global de líneas, sentencias, funciones o ramas es menor de 80%. El reporte navegable queda en `coverage/index.html`.
+
+## Estructura
+
+El código de `src/` se organiza por funcionalidad.
+
+| Ruta                     | Contenido                                                |
+| ------------------------ | -------------------------------------------------------- |
+| `src/main.tsx`           | Punto de entrada: monta la app en la página              |
+| `src/App.tsx`            | Componente raíz                                          |
+| `src/index.css`          | Estilos globales; carga Tailwind                         |
+| `src/app/`               | Configuración global de la app                           |
+| `src/features/<nombre>/` | Componentes, estado y pruebas de una funcionalidad       |
+| `src/shared/`            | Componentes y utilidades que usan varias funcionalidades |
+
+Un archivo importa a otro de su misma carpeta con una ruta relativa, y a uno de otra carpeta con el alias `@/`, que apunta a `src/`.
+
+## Estilos
+
+Los estilos se escriben con clases de Tailwind y parten del móvil: una clase sin prefijo aplica a todos los tamaños de pantalla, y una con prefijo, como `md:`, aplica desde ese ancho hacia arriba.
+
+## Calidad del código
+
+| Comando     | Qué hace                    |
+| ----------- | --------------------------- |
+| `pnpm lint` | Revisa el código con oxlint |
