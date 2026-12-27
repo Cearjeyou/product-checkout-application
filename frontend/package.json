@@ -41,12 +41,5 @@
     "typescript": "7.1.2",
     "vite": "8.4.6"
   },
-  "packageManager": "pnpm@12.11.2",
-  "devEngines": {
-    "runtime": {
-      "name": "node",
-      "version": "24.24.0",
-      "onFail": "download"
-    }
-  }
+  "packageManager": "pnpm@12.11.2"
 }
