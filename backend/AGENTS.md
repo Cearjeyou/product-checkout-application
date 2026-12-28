@@ -26,3 +26,13 @@ A route handler can return a web `Response`, a `ReadableStream` or an async gene
 Nest's packages are ESM only. A CommonJS project loads them through `require(esm)`, which needs Node.js 20.19+ or 22.12+, and doesn't have to convert (https://docs.nestjs.com/migration-guide.md).
 
 When a task says how to test, follow it. When it says nothing, cover the behaviour you change with focused tests rather than adding broad e2e suites.
+
+## Results and errors
+
+- A use case returns `Promise<Result<T, E>>` and never throws for a business failure. Its steps return a `Result` from `src/shared/domain/result.ts` and are chained with `andThen`; a chain with asynchronous steps starts with `new ResultAsync(promise)` or `asyncAndThen` and ends with `toPromise()`.
+- A business failure is a class that extends `DomainError`, one per file, in `src/modules/<module>/domain/errors/<name>.error.ts`. Its `code` comes from the module's code file, `src/modules/<module>/domain/errors/<module>-error-code.ts`, with values like `PRODUCT.INSUFFICIENT_STOCK`. Its `kind` comes from `DomainErrorKind`.
+- Declare codes, kinds and similar constants as `as const` objects with a derived type, not as enums.
+- A new `DomainErrorKind` needs an entry in the table of `src/shared/infrastructure/http/global-exception.filter.ts`, the only place that knows HTTP statuses for domain errors.
+- A controller takes the value with `valueOrThrow(result)` and has no `try/catch`: `src/architecture.spec.ts` fails if it does.
+- Error messages are in English. The response carries the error's `code` as `errorCode`, which the frontend uses to choose its own text.
+- Anything unexpected, such as a bug or the database being down, is thrown and not returned as a `Result`. The filter answers a generic 500 and logs the method, the path and the stack trace.

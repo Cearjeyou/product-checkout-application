@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   INestApplication,
+  Logger,
   Param,
   Post,
   VERSION_NEUTRAL,
@@ -38,6 +39,14 @@ class ItemsController {
   }
 }
 
+@Controller('failures')
+class FailuresController {
+  @Get()
+  fail(): never {
+    throw new Error('connect ECONNREFUSED 10.0.0.5:5432');
+  }
+}
+
 @Controller({ path: 'health', version: VERSION_NEUTRAL })
 class HealthController {
   @Get()
@@ -51,7 +60,7 @@ describe('setupApp', () => {
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
-      controllers: [ItemsController, HealthController],
+      controllers: [ItemsController, FailuresController, HealthController],
     }).compile();
 
     app = moduleRef.createNestApplication();
@@ -122,6 +131,30 @@ describe('setupApp', () => {
     });
   });
 
+  describe('errors', () => {
+    it('answers an unexpected error with a generic 500 and logs it', async () => {
+      const logError = jest
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => undefined);
+
+      const response = await request(app.getHttpServer())
+        .get('/api/v1/failures')
+        .expect(500);
+
+      expect(response.body).toEqual({
+        message: 'Internal server error',
+        error: 'Internal Server Error',
+        statusCode: 500,
+      });
+      expect(logError).toHaveBeenCalledWith(
+        'GET /api/v1/failures',
+        expect.stringContaining('ECONNREFUSED'),
+      );
+
+      logError.mockRestore();
+    });
+  });
+
   describe('swagger', () => {
     it('serves the UI at /api/docs', async () => {
       const response = await request(app.getHttpServer())
@@ -143,6 +176,7 @@ describe('setupApp', () => {
         version: '1.0',
       });
       expect(Object.keys(response.body.paths).sort()).toEqual([
+        '/api/v1/failures',
         '/api/v1/items',
         '/api/v1/items/{id}',
         '/health',

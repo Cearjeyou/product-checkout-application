@@ -23,6 +23,40 @@ pnpm install
 
 La API escucha en el puerto de la variable de entorno `PORT`. Si no está definida, usa el 3000.
 
+## Resultados y errores
+
+Los casos de uso siguen Railway Oriented Programming: cada paso devuelve un resultado en lugar de lanzar una excepción, y un fallo salta los pasos que quedan.
+
+| Pieza                   | Archivo                                                     | Qué hace                                                                                                                                                                                     |
+| ----------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Result`                | `src/shared/domain/result.ts`                               | Es un éxito (`ok`) o un fallo (`err`). `andThen` encadena pasos y se detiene en el primer fallo. `ResultAsync` encadena pasos asíncronos y `toPromise()` entrega la promesa con el resultado |
+| `DomainError`           | `src/shared/domain/domain-error.ts`                         | Clase base de los errores de dominio. Cada error tiene un código (`code`) y una categoría (`kind`)                                                                                           |
+| `DomainErrorKind`       | `src/shared/domain/domain-error-kind.ts`                    | Las categorías: `not_found` y `conflict`                                                                                                                                                     |
+| `valueOrThrow`          | `src/shared/infrastructure/http/value-or-throw.ts`          | Devuelve el valor de un resultado o lanza su error de dominio. Es lo que llama un controlador                                                                                                |
+| `GlobalExceptionFilter` | `src/shared/infrastructure/http/global-exception.filter.ts` | Convierte en respuesta HTTP todo lo que se lanza al atender una petición                                                                                                                     |
+
+`GlobalExceptionFilter` es el único lugar que traduce errores a HTTP:
+
+| Qué se lanza                                              | Respuesta                                   |
+| --------------------------------------------------------- | ------------------------------------------- |
+| Un error de dominio de categoría `not_found`              | 404, con el código del error en `errorCode` |
+| Un error de dominio de categoría `conflict`               | 409, con el código del error en `errorCode` |
+| Una excepción HTTP de NestJS, como un error de validación | La de NestJS, sin cambios                   |
+| Cualquier otro error                                      | 500 con el mensaje `Internal server error`  |
+
+Todas las respuestas de error tienen los campos `message`, `error` y `statusCode`, con los mensajes en inglés. Por ejemplo, la de un error de dominio:
+
+```json
+{
+  "message": "Only 2 units left",
+  "error": "Conflict",
+  "statusCode": 409,
+  "errorCode": "PRODUCT.INSUFFICIENT_STOCK"
+}
+```
+
+De un error inesperado, el log del servidor guarda el método, la ruta sin sus parámetros y la traza. La respuesta no los incluye.
+
 ## Pruebas
 
 | Comando           | Qué hace                                                                                |
@@ -33,7 +67,7 @@ La API escucha en el puerto de la variable de entorno `PORT`. Si no está defini
 
 `pnpm test` falla si la cobertura global de líneas, sentencias, funciones o ramas es menor de 80%. El reporte navegable queda en `coverage/index.html`.
 
-La prueba `src/architecture.spec.ts` comprueba que las capas `domain` y `application` solo importan archivos de esas capas, sin el framework ni librerías externas.
+La prueba `src/architecture.spec.ts` comprueba que las capas `domain` y `application` solo importan archivos de esas capas, sin el framework ni librerías externas, y que ningún controlador usa `try/catch`.
 
 ## Calidad del código
 
