@@ -36,3 +36,12 @@ When a task says how to test, follow it. When it says nothing, cover the behavio
 - A controller takes the value with `valueOrThrow(result)` and has no `try/catch`: `src/architecture.spec.ts` fails if it does.
 - Error messages are in English. The response carries the error's `code` as `errorCode`, which the frontend uses to choose its own text.
 - Anything unexpected, such as a bug or the database being down, is thrown and not returned as a `Result`. The filter answers a generic 500 and logs the method, the path and the stack trace.
+
+## Configuration
+
+- Declare every environment variable in the Zod schema of `src/config/env.schema.ts`. `@nestjs/config` validates it when the API starts, and a variable without a default is required.
+- Read a value with `ConfigService<Env, true>` and `get('NAME', { infer: true })`, never with `process.env`.
+- Only `infrastructure` code, module files and `main.ts` read configuration. `domain` and `application` cannot import `@nestjs/config`: `src/architecture.spec.ts` fails if they do.
+- Add each new variable to `.env.example`, with one comment line above it saying what it is and its default when it has one, and to the table in `README.md`. `.env.example` holds example values, never real ones.
+- `.env` holds the real values and belongs to the user: do not read, create or edit it.
+- A test that needs other values sets them with `jest.replaceProperty(process, 'env', { ... })` and loads `AppModule` inside `jest.isolateModulesAsync`, as `src/app.module.spec.ts` does: `ConfigModule.forRoot` reads the environment when `app.module.ts` is evaluated.
