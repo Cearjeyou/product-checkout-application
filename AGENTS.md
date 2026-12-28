@@ -16,8 +16,14 @@ Each project pins its Node version in `.nvmrc` and nothing checks it: activate t
 | Format                   | `pnpm format`                       | `pnpm format`                       |
 | Format check             | `pnpm format:check`                 | `pnpm format:check`                 |
 | Type check and build     | `pnpm build`                        | `pnpm build`                        |
+| Start the local database | `pnpm db:up`                        |                                     |
+| Apply the migrations     | `pnpm db:migrate`                   |                                     |
+| Load the seed            | `pnpm db:seed`                      |                                     |
+| Stop the local database  | `pnpm db:down`                      |                                     |
 
 A single test file needs `--coverage=false`: with coverage on, the run fails the 80% threshold even when the test passes.
+
+The `db:*` scripts need Docker running and `backend/.env`. The backend's end-to-end tests need the database started with `pnpm db:up`.
 
 Before reporting a change as done, run the tests, the lint, the format check and the build of each project it touches.
 
@@ -28,6 +34,14 @@ Before reporting a change as done, run the tests, the lint, the format check and
 - Declare exact versions, with no `^` or `~`. `saveExact` in each `pnpm-workspace.yaml` makes `pnpm add` save them that way.
 - Adding, removing or upgrading a dependency is the user's decision. Propose the package and the version you checked, and wait for the answer.
 - pnpm does not run a dependency's build script unless `allowBuilds` in `pnpm-workspace.yaml` allows it. When a new dependency asks for one, ask before allowing or denying it.
+
+## Database
+
+- Flyway owns the schema. A change to a table, a constraint or an index is a new file in `database/migrations`, named `V<yyyyMMdd>_<HHmm>__<description>.sql` with the date and time it is created. Never edit a migration that is already merged: Flyway compares checksums and refuses to migrate.
+- TypeORM only reads and writes: `synchronize` stays `false` and there are no TypeORM migrations.
+- Seed files in `database/seed` are Flyway repeatable migrations, named `R__<nn>_<description>.sql`. End every `INSERT` with `ON CONFLICT ... DO NOTHING` on the table's unique key, so that the seed only adds what is missing.
+- A column that holds one of a set of allowed values gets no enum type and no `CHECK` on its values: the code validates it. Every other rule of `database/docs/data-model.md` is a named constraint in the database.
+- Change `database/docs/data-model.md` and `data-model.dbml` together with the migration. The user exports `data-model.png` from dbdiagram.io.
 
 ## Git workflow
 

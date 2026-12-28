@@ -45,3 +45,10 @@ When a task says how to test, follow it. When it says nothing, cover the behavio
 - Add each new variable to `.env.example`, with one comment line above it saying what it is and its default when it has one, and to the table in `README.md`. `.env.example` holds example values, never real ones.
 - `.env` holds the real values and belongs to the user: do not read, create or edit it.
 - A test that needs other values sets them with `jest.replaceProperty(process, 'env', { ... })` and loads `AppModule` inside `jest.isolateModulesAsync`, as `src/app.module.spec.ts` does: `ConfigModule.forRoot` reads the environment when `app.module.ts` is evaluated.
+
+## Database
+
+- Code that imports `typeorm` or `@nestjs/typeorm` lives in `infrastructure`.
+- A unit test never connects to the database. A test that loads `AppModule` replaces the connection with `.overrideProvider(DataSource).useValue(...)`, as `src/app.module.spec.ts` does.
+- End-to-end tests use the local database: start it with `pnpm db:up`.
+- `/health/live` checks nothing outside the process. A dependency the API cannot work without is checked in `/health/ready`, through an indicator that keeps the dependency's error message out of the response, as `DatabaseHealthIndicator` does.

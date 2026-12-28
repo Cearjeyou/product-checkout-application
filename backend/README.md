@@ -6,6 +6,7 @@ API del proyecto, construida con NestJS 12 sobre Express y TypeScript.
 
 - [pnpm](https://pnpm.io) 12. El campo `packageManager` de `package.json` fija la versión 12.11.2.
 - Node.js 24.24.0, la versión fijada en `.nvmrc`. Un gestor de versiones como [fnm](https://github.com/Schniz/fnm) o [nvm](https://github.com/nvm-sh/nvm) la instala y la activa a partir de ese archivo.
+- [Docker](https://www.docker.com) con Docker Compose, para la base de datos local.
 
 ## Instalación
 
@@ -23,6 +24,8 @@ pnpm install
 
 La API escucha en el puerto de la variable `PORT`, descrita en [Configuración](#configuración).
 
+Al arrancar se conecta a la base de datos. Si no lo consigue tras diez intentos, no arranca.
+
 ## Configuración
 
 La API toma su configuración de las variables de entorno y del archivo `.env` de esta carpeta, que se crea a partir del ejemplo:
@@ -31,11 +34,36 @@ La API toma su configuración de las variables de entorno y del archivo `.env` d
 cp .env.example .env
 ```
 
-| Variable | Obligatoria | Valor por defecto | Qué es                          |
-| -------- | ----------- | ----------------- | ------------------------------- |
-| `PORT`   | No          | `3000`            | Puerto en el que escucha la API |
+| Variable      | Obligatoria | Valor por defecto | Qué es                               |
+| ------------- | ----------- | ----------------- | ------------------------------------ |
+| `PORT`        | No          | `3000`            | Puerto en el que escucha la API      |
+| `DB_HOST`     | Sí          |                   | Host del servidor de PostgreSQL      |
+| `DB_PORT`     | Sí          |                   | Puerto del servidor de PostgreSQL    |
+| `DB_NAME`     | Sí          |                   | Nombre de la base de datos           |
+| `DB_USER`     | Sí          |                   | Usuario con el que se conecta la API |
+| `DB_PASSWORD` | Sí          |                   | Contraseña de ese usuario            |
 
 `src/config/env.schema.ts` declara cada variable y sus reglas. La API las valida al arrancar: si una no es válida o falta una obligatoria, no arranca y el error nombra la variable sin mostrar su valor.
+
+## Base de datos
+
+La API usa PostgreSQL 18. Estos comandos crean y preparan una base de datos local en un contenedor de Docker, con los valores `DB_*` del archivo `.env`:
+
+| Comando           | Qué hace                                                                |
+| ----------------- | ----------------------------------------------------------------------- |
+| `pnpm db:up`      | Levanta PostgreSQL y espera a que acepte conexiones                     |
+| `pnpm db:migrate` | Aplica las migraciones pendientes de `database/migrations`              |
+| `pnpm db:seed`    | Carga los datos iniciales de `database/seed`. Solo inserta lo que falta |
+| `pnpm db:down`    | Detiene PostgreSQL. Los datos se conservan                              |
+
+Las migraciones y los datos iniciales están descritos en [database/README.md](../database/README.md).
+
+## Chequeos de salud
+
+| Ruta                | Qué responde                                                                                                                |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health/live`  | 200 mientras el proceso está en ejecución. No consulta la base de datos                                                     |
+| `GET /health/ready` | 200 si la base de datos responde y 503 si no. El error de la base de datos queda en el log del servidor, no en la respuesta |
 
 ## Resultados y errores
 
@@ -73,11 +101,11 @@ De un error inesperado, el log del servidor guarda el método, la ruta sin sus p
 
 ## Pruebas
 
-| Comando           | Qué hace                                                                                |
-| ----------------- | --------------------------------------------------------------------------------------- |
-| `pnpm test`       | Ejecuta las pruebas unitarias, que están junto al código en `src/`, y mide la cobertura |
-| `pnpm test:watch` | Ejecuta las pruebas unitarias cada vez que cambia un archivo, sin medir la cobertura    |
-| `pnpm test:e2e`   | Ejecuta las pruebas de extremo a extremo, que están en `test/`                          |
+| Comando           | Qué hace                                                                                                              |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `pnpm test`       | Ejecuta las pruebas unitarias, que están junto al código en `src/`, y mide la cobertura                               |
+| `pnpm test:watch` | Ejecuta las pruebas unitarias cada vez que cambia un archivo, sin medir la cobertura                                  |
+| `pnpm test:e2e`   | Ejecuta las pruebas de extremo a extremo, que están en `test/`. Necesitan la base de datos levantada con `pnpm db:up` |
 
 `pnpm test` falla si la cobertura global de líneas, sentencias, funciones o ramas es menor de 80%. El reporte navegable queda en `coverage/index.html`.
 
@@ -93,4 +121,4 @@ La prueba `src/architecture.spec.ts` comprueba que las capas `domain` y `applica
 
 `pnpm lint` falla con cualquier hallazgo de la categoría `correctness` de oxlint, que incluye reglas basadas en los tipos de TypeScript.
 
-El workflow de GitHub Actions `.github/workflows/ci.yml` ejecuta el lint, la comprobación de formato, las pruebas y la compilación en cada pull request hacia `develop` y `main`.
+El workflow de GitHub Actions `.github/workflows/ci.yml` ejecuta el lint, la comprobación de formato, las pruebas y la compilación en cada pull request hacia `develop` y `main`. Para las pruebas de extremo a extremo levanta la base de datos, aplica las migraciones y carga el seed.
