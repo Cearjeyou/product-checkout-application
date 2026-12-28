@@ -1,0 +1,33 @@
+import type { ConfigService } from '@nestjs/config';
+import type { Env } from '../../../config/env.schema';
+import { createTypeOrmOptions } from './typeorm-options';
+
+const env: Env = {
+  PORT: 3000,
+  DB_HOST: 'database.test',
+  DB_PORT: 6543,
+  DB_NAME: 'shop',
+  DB_USER: 'api',
+  DB_PASSWORD: 'example',
+};
+
+const config = {
+  get: (name: keyof Env) => env[name],
+} as unknown as ConfigService<Env, true>;
+
+describe('createTypeOrmOptions', () => {
+  it('connects to PostgreSQL with the database variables', () => {
+    expect(createTypeOrmOptions(config)).toMatchObject({
+      type: 'postgres',
+      host: 'database.test',
+      port: 6543,
+      database: 'shop',
+      username: 'api',
+      password: 'example',
+    });
+  });
+
+  it('never lets TypeORM create or alter the schema', () => {
+    expect(createTypeOrmOptions(config)).toMatchObject({ synchronize: false });
+  });
+});

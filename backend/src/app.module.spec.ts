@@ -24,11 +24,15 @@ async function readPortFromAppModule(): Promise<number> {
   await jest.isolateModulesAsync(async () => {
     const config = await import('@nestjs/config');
     const testing = await import('@nestjs/testing');
+    const { DataSource } = await import('typeorm');
     const { AppModule } = await import('./app.module');
 
     const moduleRef = await testing.Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(DataSource)
+      .useValue({})
+      .compile();
 
     port = moduleRef
       .get<ConfigService<Env, true>>(config.ConfigService)
