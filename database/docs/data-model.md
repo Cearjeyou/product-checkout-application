@@ -8,7 +8,7 @@ El mismo modelo está en [data-model.dbml](data-model.dbml), listo para abrirlo 
 
 Diagrama completo, con todas las columnas y sus tipos, exportado desde dbdiagram.io a partir del archivo DBML:
 
-![Diagrama entidad-relación con las 14 tablas del modelo y sus relaciones](data-model.png)
+![Diagrama entidad-relación con las 15 tablas del modelo y sus relaciones](data-model.png)
 
 El siguiente diagrama muestra lo mismo de forma resumida, con las claves y las columnas principales de cada tabla. El detalle completo está en la sección [Tablas](#tablas).
 
@@ -18,9 +18,10 @@ erDiagram
     shipping_zones ||--o{ departments : "agrupa"
     departments ||--o{ cities : "tiene"
     shipping_zones ||--o{ delivery_fees : "cobra"
-    products ||--o| stocks : "tiene disponibles"
+    products ||--o{ product_variants : "se ofrece en"
     products ||--o{ product_images : "se muestra con"
-    products ||--o{ order_items : "se vende en"
+    product_variants ||--o| stocks : "tiene disponibles"
+    product_variants ||--o{ order_items : "se vende en"
     customers ||--o{ orders : "realiza"
     orders ||--|{ order_items : "incluye"
     orders ||--o{ transactions : "se paga con"
@@ -67,10 +68,16 @@ erDiagram
     }
     products {
         uuid id PK
-        text sku UK
+        text code UK
         text name
         bigint price_in_cents
         boolean is_active
+    }
+    product_variants {
+        uuid id PK
+        uuid product_id FK
+        text sku UK
+        text size
     }
     product_images {
         uuid id PK
@@ -81,7 +88,7 @@ erDiagram
     }
     stocks {
         uuid id PK
-        uuid product_id FK, UK
+        uuid product_variant_id FK, UK
         integer quantity
         integer reserved_quantity
     }
@@ -107,7 +114,7 @@ erDiagram
     order_items {
         uuid id PK
         uuid order_id FK
-        uuid product_id FK
+        uuid product_variant_id FK
         integer quantity
         bigint unit_price_in_cents
     }
@@ -265,12 +272,12 @@ Tarifa de envío de cada zona. Cada fila tiene un periodo de vigencia.
 
 ### products
 
-Productos que vende la tienda. Se cargan con el seed.
+Productos que vende la tienda. Cada uno se ofrece en las tallas de `product_variants`. Se cargan con el seed.
 
 | Columna | Tipo | Nulo | Descripción |
 |---|---|---|---|
 | `id` | `uuid` | no | Clave primaria |
-| `sku` | `text` | no | Código legible del producto, por ejemplo `CAM-001` |
+| `code` | `text` | no | Código legible del producto, por ejemplo `TEN-001`. Lo usa el seed para no duplicarlo |
 | `name` | `text` | no | Nombre |
 | `description` | `text` | no | Descripción |
 | `price_in_cents` | `bigint` | no | Precio unitario |
@@ -281,10 +288,35 @@ Productos que vende la tienda. Se cargan con el seed.
 
 | Restricción | Regla |
 |---|---|
-| `uq_products_sku` | `sku` es único |
-| `chk_products_sku_format` | `CHECK (sku ~ '^[A-Z0-9-]+$')` |
+| `uq_products_code` | `code` es único |
+| `chk_products_code_format` | `CHECK (code ~ '^[A-Z0-9-]+$')` |
 | `chk_products_price_positive` | `CHECK (price_in_cents > 0)` |
 | `chk_products_currency_format` | `CHECK (currency ~ '^[A-Z]{3}$')` |
+
+El precio es del producto: todas sus tallas cuestan lo mismo.
+
+### product_variants
+
+Tallas de un producto. Cada fila es una talla que se vende, con su propio SKU. Las unidades de cada una están en `stocks`.
+
+| Columna | Tipo | Nulo | Descripción |
+|---|---|---|---|
+| `id` | `uuid` | no | Clave primaria |
+| `product_id` | `uuid` | no | Producto al que pertenece |
+| `sku` | `text` | no | Código de la talla, por ejemplo `TEN-001-40`. Lo usa el seed para no duplicarla |
+| `size` | `text` | no | Talla, entera o media, por ejemplo `40` o `38.5` |
+| `created_at` | `timestamptz` | no | |
+| `updated_at` | `timestamptz` | no | |
+
+| Restricción | Regla |
+|---|---|
+| `fk_product_variants_product_id` | `product_id` existe en `products` |
+| `uq_product_variants_sku` | `sku` es único |
+| `uq_product_variants_product_size` | (`product_id`, `size`) es único. Un producto no repite talla |
+| `chk_product_variants_sku_format` | `CHECK (sku ~ '^[A-Z0-9-]+$')` |
+| `chk_product_variants_size_format` | `CHECK (size ~ '^[0-9]{2}(\.5)?$')` |
+
+Las tallas son datos, no una lista de valores del código.
 
 ### product_images
 
@@ -316,12 +348,12 @@ Las imágenes se preparan cuadradas y en formato WebP. Es una regla de producci�
 
 ### stocks
 
-Unidades de cada producto, una fila por producto. Lo disponible para la venta es `quantity` menos `reserved_quantity`.
+Unidades de cada talla, una fila por variante. Lo disponible para la venta es `quantity` menos `reserved_quantity`.
 
 | Columna | Tipo | Nulo | Descripción |
 |---|---|---|---|
 | `id` | `uuid` | no | Clave primaria |
-| `product_id` | `uuid` | no | Producto al que corresponde |
+| `product_variant_id` | `uuid` | no | Variante a la que corresponde |
 | `quantity` | `integer` | no | Unidades que hay en inventario |
 | `reserved_quantity` | `integer` | no | Por defecto `0`. Unidades apartadas por órdenes pendientes |
 | `created_at` | `timestamptz` | no | |
@@ -329,12 +361,12 @@ Unidades de cada producto, una fila por producto. Lo disponible para la venta es
 
 | Restricción | Regla |
 |---|---|
-| `fk_stocks_product_id` | `product_id` existe en `products` |
-| `uq_stocks_product_id` | `product_id` es único |
+| `fk_stocks_product_variant_id` | `product_variant_id` existe en `product_variants` |
+| `uq_stocks_product_variant_id` | `product_variant_id` es único |
 | `chk_stocks_quantity_non_negative` | `CHECK (quantity >= 0)` |
 | `chk_stocks_reserved_within_quantity` | `CHECK (reserved_quantity >= 0 AND reserved_quantity <= quantity)` |
 
-Un producto sin fila en `stocks` se trata como agotado.
+Una variante sin fila en `stocks` se trata como agotada.
 
 ### customers
 
@@ -410,15 +442,16 @@ Lo que el cliente compra: quién, cuánto debe pagar y hasta cuándo se le reser
 
 ### order_items
 
-Productos de una orden, una fila por producto, con la cantidad y los datos del producto tal como estaban al comprar.
+Tallas compradas en una orden, una fila por variante, con la cantidad y los datos del producto y de la talla tal como estaban al comprar.
 
 | Columna | Tipo | Nulo | Descripción |
 |---|---|---|---|
 | `id` | `uuid` | no | Clave primaria |
 | `order_id` | `uuid` | no | Orden a la que pertenece |
-| `product_id` | `uuid` | no | Producto comprado |
-| `product_sku` | `text` | no | Copia del SKU al momento de la compra |
-| `product_name` | `text` | no | Copia del nombre al momento de la compra |
+| `product_variant_id` | `uuid` | no | Variante comprada. El producto se obtiene a través de ella |
+| `product_name` | `text` | no | Copia del nombre del producto al momento de la compra |
+| `variant_sku` | `text` | no | Copia del SKU de la variante al momento de la compra |
+| `variant_size` | `text` | no | Copia de la talla al momento de la compra |
 | `quantity` | `integer` | no | Unidades compradas |
 | `unit_price_in_cents` | `bigint` | no | Precio unitario cobrado |
 | `created_at` | `timestamptz` | no | |
@@ -427,8 +460,8 @@ Productos de una orden, una fila por producto, con la cantidad y los datos del p
 | Restricción | Regla |
 |---|---|
 | `fk_order_items_order_id` | `order_id` existe en `orders` |
-| `fk_order_items_product_id` | `product_id` existe en `products` |
-| `uq_order_items_order_product` | (`order_id`, `product_id`) es único. Un producto aparece una sola vez por orden, con su cantidad |
+| `fk_order_items_product_variant_id` | `product_variant_id` existe en `product_variants` |
+| `uq_order_items_order_variant` | (`order_id`, `product_variant_id`) es único. Una variante aparece una sola vez por orden, con su cantidad |
 | `chk_order_items_quantity_positive` | `CHECK (quantity > 0)` |
 | `chk_order_items_unit_price_positive` | `CHECK (unit_price_in_cents > 0)` |
 
@@ -519,7 +552,7 @@ El cliente de una entrega se obtiene a través de su orden.
 | Pregunta | Dónde está la respuesta |
 |---|---|
 | Quién compró | `orders.customer_id` y `orders.customer_email` |
-| Qué compró | `order_items`: producto, SKU y nombre copiados, cantidad y precio unitario |
+| Qué compró | `order_items`: variante, con el nombre del producto, el SKU y la talla copiados, cantidad y precio unitario |
 | Cuánto pagó | `orders`: `subtotal_in_cents`, `base_fee_in_cents`, `delivery_fee_in_cents` y `total_in_cents` |
 | En qué estado quedó el pago | `orders.status` y, por cada intento, `transactions`: `status`, `gateway_status`, `gateway_status_message` y `finalized_at` |
 | A dónde se entrega | `deliveries`: destinatario, dirección y ciudad, con su departamento y país |
@@ -529,6 +562,7 @@ El cliente de una entrega se obtiene a través de su orden.
 | Decisión | Motivo |
 |---|---|
 | La compra se separa en una orden y sus transacciones | Una orden es lo que se compra y una transacción es un intento de pagarla. Un reintento no repite productos ni dirección |
+| Las tallas son variantes del producto, con SKU y stock propios | Lo que se vende y se cuenta en inventario es la talla. El nombre, la descripción, el precio y las imágenes son del producto y no se repiten por talla |
 | El stock vive en su propia tabla | Separa el catálogo, que casi no cambia, del inventario, que cambia en cada venta |
 | El stock distingue unidades en inventario y unidades reservadas | Permite apartar las unidades de una orden pendiente sin tocar el inventario, que solo cambia con una venta aprobada |
 | El cliente se identifica por documento | Es un dato estable de la persona o empresa. El correo se comparte entre familiares o entre una persona y su empresa |

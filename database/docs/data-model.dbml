@@ -106,7 +106,7 @@ Table delivery_fees {
 
 Table products {
   id uuid [pk, default: `uuidv7()`]
-  sku text [not null, note: 'CHECK chk_products_sku_format: mayúsculas, dígitos y guiones']
+  code text [not null, note: 'Código del producto. CHECK chk_products_code_format: mayúsculas, dígitos y guiones']
   name text [not null]
   description text [not null]
   price_in_cents bigint [not null, note: 'CHECK chk_products_price_positive: mayor que cero']
@@ -116,10 +116,26 @@ Table products {
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
-    sku [unique, name: 'uq_products_sku']
+    code [unique, name: 'uq_products_code']
   }
 
-  Note: 'Productos de la tienda. Se cargan con el seed.'
+  Note: 'Productos de la tienda. Cada uno se ofrece en las tallas de product_variants. Se cargan con el seed.'
+}
+
+Table product_variants {
+  id uuid [pk, default: `uuidv7()`]
+  product_id uuid [not null]
+  sku text [not null, note: 'Código de la talla. CHECK chk_product_variants_sku_format: mayúsculas, dígitos y guiones']
+  size text [not null, note: 'Talla, entera o media. CHECK chk_product_variants_size_format: dos dígitos y .5 opcional']
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    sku [unique, name: 'uq_product_variants_sku']
+    (product_id, size) [unique, name: 'uq_product_variants_product_size']
+  }
+
+  Note: 'Tallas de un producto. Cada fila es una talla que se vende, con su propio SKU.'
 }
 
 Table product_images {
@@ -143,17 +159,17 @@ Table product_images {
 
 Table stocks {
   id uuid [pk, default: `uuidv7()`]
-  product_id uuid [not null]
+  product_variant_id uuid [not null]
   quantity integer [not null, note: 'Unidades en inventario. CHECK chk_stocks_quantity_non_negative: mayor o igual a cero']
   reserved_quantity integer [not null, default: 0, note: 'Unidades apartadas por órdenes pendientes. CHECK chk_stocks_reserved_within_quantity: entre cero y quantity']
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
-    product_id [unique, name: 'uq_stocks_product_id']
+    product_variant_id [unique, name: 'uq_stocks_product_variant_id']
   }
 
-  Note: 'Unidades por producto. Disponible para la venta: quantity menos reserved_quantity.'
+  Note: 'Unidades por talla, una fila por variante. Disponible para la venta: quantity menos reserved_quantity.'
 }
 
 // ---------------------------------------------------------------------------
@@ -210,19 +226,20 @@ Table orders {
 Table order_items {
   id uuid [pk, default: `uuidv7()`]
   order_id uuid [not null]
-  product_id uuid [not null]
-  product_sku text [not null, note: 'Copia del SKU al comprar']
-  product_name text [not null, note: 'Copia del nombre al comprar']
+  product_variant_id uuid [not null]
+  product_name text [not null, note: 'Copia del nombre del producto al comprar']
+  variant_sku text [not null, note: 'Copia del SKU de la variante al comprar']
+  variant_size text [not null, note: 'Copia de la talla al comprar']
   quantity integer [not null, note: 'CHECK chk_order_items_quantity_positive: mayor que cero']
   unit_price_in_cents bigint [not null, note: 'CHECK chk_order_items_unit_price_positive: mayor que cero']
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
-    (order_id, product_id) [unique, name: 'uq_order_items_order_product']
+    (order_id, product_variant_id) [unique, name: 'uq_order_items_order_variant']
   }
 
-  Note: 'Productos de una orden, una fila por producto.'
+  Note: 'Tallas compradas en una orden, una fila por variante.'
 }
 
 Table transactions {
@@ -281,11 +298,12 @@ Ref fk_departments_country_id: departments.country_id > countries.id
 Ref fk_departments_shipping_zone_id: departments.shipping_zone_id > shipping_zones.id
 Ref fk_cities_department_id: cities.department_id > departments.id
 Ref fk_delivery_fees_shipping_zone_id: delivery_fees.shipping_zone_id > shipping_zones.id
+Ref fk_product_variants_product_id: product_variants.product_id > products.id
 Ref fk_product_images_product_id: product_images.product_id > products.id
-Ref fk_stocks_product_id: stocks.product_id - products.id
+Ref fk_stocks_product_variant_id: stocks.product_variant_id - product_variants.id
 Ref fk_orders_customer_id: orders.customer_id > customers.id
 Ref fk_order_items_order_id: order_items.order_id > orders.id
-Ref fk_order_items_product_id: order_items.product_id > products.id
+Ref fk_order_items_product_variant_id: order_items.product_variant_id > product_variants.id
 Ref fk_transactions_order_id: transactions.order_id > orders.id
 Ref fk_deliveries_order_id: deliveries.order_id - orders.id
 Ref fk_deliveries_city_id: deliveries.city_id > cities.id
@@ -308,6 +326,7 @@ TableGroup tarifas {
 
 TableGroup catalogo {
   products
+  product_variants
   product_images
   stocks
 }
