@@ -4,6 +4,7 @@ import {
   VersioningType,
 } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { GlobalExceptionFilter } from './shared/infrastructure/http/global-exception.filter';
 
 export function setupApp(app: INestApplication): void {
   app.setGlobalPrefix('api', { exclude: ['health'] });
@@ -15,6 +16,7 @@ export function setupApp(app: INestApplication): void {
       transform: true,
     }),
   );
+  app.useGlobalFilters(new GlobalExceptionFilter(app.getHttpAdapter()));
 
   const config = new DocumentBuilder()
     .setTitle('Product Checkout API')
