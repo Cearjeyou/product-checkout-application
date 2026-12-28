@@ -1,7 +1,22 @@
 import { ConfigModule, type ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
-import { z } from 'zod';
-import type { Env } from './config/env.schema';
+import { envSchema, type Env } from './config/env.schema';
+
+const database = {
+  DB_HOST: 'localhost',
+  DB_PORT: '5432',
+  DB_NAME: 'shop',
+  DB_USER: 'api',
+  DB_PASSWORD: 'example',
+};
+
+const databaseVariables = Object.keys(database);
+
+function without(name: string) {
+  return Object.fromEntries(
+    Object.entries(database).filter(([key]) => key !== name),
+  );
+}
 
 async function readPortFromAppModule(): Promise<number> {
   let port = 0;
@@ -23,12 +38,12 @@ async function readPortFromAppModule(): Promise<number> {
   return port;
 }
 
-function compileWithRequiredVariable() {
+function compileWithoutEnvFile() {
   return Test.createTestingModule({
     imports: [
       ConfigModule.forRoot({
         ignoreEnvFile: true,
-        validationSchema: z.object({ REQUIRED_VARIABLE: z.string() }),
+        validationSchema: envSchema,
       }),
     ],
   }).compile();
@@ -41,13 +56,13 @@ describe('configuration at startup', () => {
 
   describe('AppModule', () => {
     it('serves the validated variables', async () => {
-      jest.replaceProperty(process, 'env', { PORT: '4321' });
+      jest.replaceProperty(process, 'env', { ...database, PORT: '4321' });
 
       await expect(readPortFromAppModule()).resolves.toBe(4321);
     });
 
     it('does not start when a variable is not valid', async () => {
-      jest.replaceProperty(process, 'env', { PORT: 'abc' });
+      jest.replaceProperty(process, 'env', { ...database, PORT: 'abc' });
 
       await expect(readPortFromAppModule()).rejects.toThrow(
         'Config validation error: PORT',
@@ -55,25 +70,28 @@ describe('configuration at startup', () => {
     });
 
     it('does not show the rejected value in the error', async () => {
-      jest.replaceProperty(process, 'env', { PORT: 'abc' });
+      jest.replaceProperty(process, 'env', { ...database, PORT: 'abc' });
 
       await expect(readPortFromAppModule()).rejects.not.toThrow('abc');
     });
   });
 
-  describe('a schema with a required variable', () => {
-    it('starts when the variable is set', async () => {
-      jest.replaceProperty(process, 'env', { REQUIRED_VARIABLE: 'value' });
+  describe('required variables', () => {
+    it('starts when the database variables are set', async () => {
+      jest.replaceProperty(process, 'env', database);
 
-      await expect(compileWithRequiredVariable()).resolves.toBeDefined();
+      await expect(compileWithoutEnvFile()).resolves.toBeDefined();
     });
 
-    it('does not start when the variable is missing', async () => {
-      jest.replaceProperty(process, 'env', {});
+    it.each(databaseVariables)(
+      'does not start when %s is missing',
+      async (name) => {
+        jest.replaceProperty(process, 'env', without(name));
 
-      await expect(compileWithRequiredVariable()).rejects.toThrow(
-        'Config validation error: REQUIRED_VARIABLE',
-      );
-    });
+        await expect(compileWithoutEnvFile()).rejects.toThrow(
+          `Config validation error: ${name}`,
+        );
+      },
+    );
   });
 });
