@@ -21,7 +21,21 @@ pnpm install
 | `pnpm build`      | Compila el proyecto en `dist/`                        |
 | `pnpm start:prod` | Ejecuta la versión compilada                          |
 
-La API escucha en el puerto de la variable de entorno `PORT`. Si no está definida, usa el 3000.
+La API escucha en el puerto de la variable `PORT`, descrita en [Configuración](#configuración).
+
+## Configuración
+
+La API toma su configuración de las variables de entorno y del archivo `.env` de esta carpeta, que se crea a partir del ejemplo:
+
+```bash
+cp .env.example .env
+```
+
+| Variable | Obligatoria | Valor por defecto | Qué es                          |
+| -------- | ----------- | ----------------- | ------------------------------- |
+| `PORT`   | No          | `3000`            | Puerto en el que escucha la API |
+
+`src/config/env.schema.ts` declara cada variable y sus reglas. La API las valida al arrancar: si una no es válida o falta una obligatoria, no arranca y el error nombra la variable sin mostrar su valor.
 
 ## Resultados y errores
 
