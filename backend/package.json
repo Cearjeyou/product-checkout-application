@@ -17,7 +17,11 @@
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js",
     "test:watch": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --watch --coverage=false",
     "test:debug": "node --inspect-brk --experimental-vm-modules -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
-    "test:e2e": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./test/jest-e2e.json"
+    "test:e2e": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./test/jest-e2e.json",
+    "db:up": "docker compose --env-file .env --file ../database/compose.yaml up --detach --wait db",
+    "db:migrate": "docker compose --env-file .env --file ../database/compose.yaml run --rm flyway -locations=filesystem:/flyway/migrations migrate",
+    "db:seed": "docker compose --env-file .env --file ../database/compose.yaml run --rm flyway -locations=filesystem:/flyway/seed -table=flyway_seed_history -baselineOnMigrate=true migrate",
+    "db:down": "docker compose --env-file .env --file ../database/compose.yaml down"
   },
   "dependencies": {
     "@nestjs/common": "12.7.6",
