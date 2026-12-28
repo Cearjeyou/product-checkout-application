@@ -49,8 +49,13 @@ class FailuresController {
 
 @Controller({ path: 'health', version: VERSION_NEUTRAL })
 class HealthController {
-  @Get()
-  check() {
+  @Get('live')
+  live() {
+    return { status: 'ok' };
+  }
+
+  @Get('ready')
+  ready() {
     return { status: 'ok' };
   }
 }
@@ -85,13 +90,21 @@ describe('setupApp', () => {
       await request(app.getHttpServer()).get('/api/items/7').expect(404);
     });
 
-    it('serves the health check without prefix or version', async () => {
-      await request(app.getHttpServer()).get('/health').expect(200);
-    });
+    it.each(['/health/live', '/health/ready'])(
+      'serves %s without prefix or version',
+      async (path) => {
+        await request(app.getHttpServer()).get(path).expect(200);
+      },
+    );
 
-    it('does not serve the health check under /api/v1', async () => {
-      await request(app.getHttpServer()).get('/api/v1/health').expect(404);
-    });
+    it.each(['/health/live', '/health/ready'])(
+      'does not serve %s under /api/v1',
+      async (path) => {
+        await request(app.getHttpServer())
+          .get('/api/v1' + path)
+          .expect(404);
+      },
+    );
   });
 
   describe('validation', () => {
@@ -179,7 +192,8 @@ describe('setupApp', () => {
         '/api/v1/failures',
         '/api/v1/items',
         '/api/v1/items/{id}',
-        '/health',
+        '/health/live',
+        '/health/ready',
       ]);
     });
   });

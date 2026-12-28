@@ -22,9 +22,9 @@ describe('Health (e2e)', () => {
     await app.close();
   });
 
-  it('GET /health reports the API as available', async () => {
+  it('GET /health/live reports the process as running', async () => {
     const response = await request(app.getHttpServer())
-      .get('/health')
+      .get('/health/live')
       .expect(200);
 
     expect(response.body).toEqual({
@@ -35,17 +35,36 @@ describe('Health (e2e)', () => {
     });
   });
 
-  it('does not serve the health check under /api/v1', async () => {
-    await request(app.getHttpServer()).get('/api/v1/health').expect(404);
+  it('GET /health/ready reports the database as up', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/health/ready')
+      .expect(200);
+
+    expect(response.body).toMatchObject({
+      status: 'ok',
+      info: { database: { status: 'up' } },
+      error: {},
+    });
   });
 
-  it('lists the health check in the Swagger document', async () => {
+  it.each(['/health/live', '/health/ready'])(
+    'does not serve %s under /api/v1',
+    async (path) => {
+      await request(app.getHttpServer()).get(`/api/v1${path}`).expect(404);
+    },
+  );
+
+  it('lists both health checks in the Swagger document', async () => {
     const response = await request(app.getHttpServer())
       .get('/api/docs-json')
       .expect(200);
 
-    expect(response.body.paths['/health'].get).toMatchObject({
-      summary: 'Consulta si la API está disponible',
+    expect(response.body.paths['/health/live'].get).toMatchObject({
+      summary: 'Consulta si el proceso de la API está en ejecución',
+      tags: ['Salud'],
+    });
+    expect(response.body.paths['/health/ready'].get).toMatchObject({
+      summary: 'Consulta si la API puede atender peticiones',
       tags: ['Salud'],
     });
   });
