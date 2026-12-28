@@ -73,6 +73,24 @@ function findViolations(files: SourceFile[]): string[] {
   });
 }
 
+function hasTryStatement(source: string): boolean {
+  const visit = (node: ts.Node): boolean =>
+    ts.isTryStatement(node) || (ts.forEachChild(node, visit) ?? false);
+
+  return visit(
+    ts.createSourceFile('source.ts', source, ts.ScriptTarget.Latest),
+  );
+}
+
+function findControllersWithTry(files: SourceFile[]): string[] {
+  return files
+    .filter(
+      (file) =>
+        file.path.endsWith('.controller.ts') && hasTryStatement(file.source),
+    )
+    .map((file) => `${file.path} uses try/catch`);
+}
+
 function readSourceFiles(): SourceFile[] {
   return readdirSync(__dirname, { recursive: true, encoding: 'utf8' })
     .map((entry) => entry.split(sep).join('/'))
@@ -259,9 +277,67 @@ describe('architecture', () => {
     });
   });
 
+  describe('controllers', () => {
+    it('cannot handle errors with try/catch', () => {
+      const violations = findControllersWithTry([
+        {
+          path: 'modules/orders/infrastructure/http/orders.controller.ts',
+          source: [
+            'async function create() {',
+            '  try {',
+            '    return await createOrder.execute();',
+            '  } catch (error) {',
+            '    throw new ConflictException();',
+            '  }',
+            '}',
+          ].join('\n'),
+        },
+      ]);
+
+      expect(violations).toEqual([
+        'modules/orders/infrastructure/http/orders.controller.ts uses try/catch',
+      ]);
+    });
+
+    it('can take the value of a result without try/catch', () => {
+      const violations = findControllersWithTry([
+        {
+          path: 'modules/orders/infrastructure/http/orders.controller.ts',
+          source: [
+            'async function create() {',
+            "  const retry = 'try again';",
+            '  return valueOrThrow(await createOrder.execute(retry));',
+            '}',
+          ].join('\n'),
+        },
+      ]);
+
+      expect(violations).toEqual([]);
+    });
+
+    it('lets other files use try/catch', () => {
+      const violations = findControllersWithTry([
+        {
+          path: 'modules/payments/infrastructure/gateway/payment-gateway.adapter.ts',
+          source: 'try { send(); } catch (error) { report(error); }',
+        },
+        {
+          path: 'modules/orders/infrastructure/http/orders.controller.spec.ts',
+          source: 'try { send(); } catch (error) { report(error); }',
+        },
+      ]);
+
+      expect(violations).toEqual([]);
+    });
+  });
+
   describe('source code', () => {
     it('keeps the domain and application layers free of the framework and the database', () => {
       expect(findViolations(readSourceFiles())).toEqual([]);
+    });
+
+    it('keeps controllers free of try/catch', () => {
+      expect(findControllersWithTry(readSourceFiles())).toEqual([]);
     });
   });
 });
