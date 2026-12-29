@@ -1,0 +1,96 @@
+@import 'tailwindcss';
+@import '@fontsource/marcellus/latin.css';
+
+@font-face {
+  font-family: 'Geist Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('@fontsource-variable/geist/files/geist-latin-wght-normal.woff2')
+    format('woff2');
+}
+
+@theme {
+  --color-*: initial;
+  --color-canvas: #f0edee;
+  --color-surface: #ffffff;
+  --color-panel: #e7e4e5;
+  --color-photo: #f5f5f5;
+  --color-ink: #0a090c;
+  --color-deep: #07393c;
+  --color-muted: #2c666e;
+  --color-accent: #90ddf0;
+  --color-danger: #b3261e;
+
+  --shadow-glow: 0 0 1.25rem 0
+    color-mix(in srgb, var(--color-accent) 45%, transparent);
+
+  --font-sans: 'Geist Variable', system-ui, sans-serif;
+  --font-display: 'Marcellus', Georgia, serif;
+
+  --text-title: clamp(2rem, 1.5rem + 2.5vw, 3.5rem);
+  --text-title--line-height: 1.05;
+  --text-heading: 1.5rem;
+  --text-heading--line-height: 1.15;
+
+  --spacing-gutter: 1rem;
+  --spacing-gutter-wide: 2rem;
+  --spacing-control: 2.75rem;
+
+  --container-page: 72rem;
+}
+
+@utility page-container {
+  margin-inline: auto;
+  width: 100%;
+  max-width: var(--container-page);
+  padding-inline: var(--spacing-gutter);
+
+  @variant md {
+    padding-inline: var(--spacing-gutter-wide);
+  }
+}
+
+@utility product-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2rem 1rem;
+
+  @variant md {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  @variant lg {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@utility hero-photo {
+  mask-image:
+    linear-gradient(to right, transparent, black 18%, black 88%, transparent),
+    linear-gradient(to bottom, transparent, black 15%, black 85%, transparent);
+  mask-composite: intersect;
+}
+
+@utility product-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2rem;
+
+  @variant md {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
+
+@layer base {
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-muted);
+    outline-offset: 2px;
+  }
+}
