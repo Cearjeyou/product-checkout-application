@@ -2,15 +2,23 @@ import { z } from 'zod';
 import { cartStateSchema, type CartState } from '@/features/cart/cartSlice.ts';
 import { deliverySchema } from '@/features/delivery/deliverySchema.ts';
 import type { DeliveryState } from '@/features/delivery/deliverySlice.ts';
+import {
+  purchaseSchema,
+  type PurchaseState,
+} from '@/features/payment/purchaseSlice.ts';
 
 const STORAGE_KEY = 'shoes-star';
 
 const localSchema = z.object({ cart: cartStateSchema });
-const sessionSchema = z.object({ delivery: deliverySchema.nullable() });
+const sessionSchema = z.object({
+  delivery: deliverySchema.nullable(),
+  purchase: purchaseSchema.nullable(),
+});
 
 interface PersistedState {
   cart: CartState;
   delivery: DeliveryState;
+  purchase: PurchaseState;
 }
 
 export function loadPersistedState(): Partial<PersistedState> {
@@ -20,9 +28,13 @@ export function loadPersistedState(): Partial<PersistedState> {
   };
 }
 
-export function savePersistedState({ cart, delivery }: PersistedState) {
+export function savePersistedState({
+  cart,
+  delivery,
+  purchase,
+}: PersistedState) {
   write(() => localStorage, { cart });
-  write(() => sessionStorage, { delivery });
+  write(() => sessionStorage, { delivery, purchase });
 }
 
 function read<T>(getStorage: () => Storage, schema: z.ZodType<T>) {

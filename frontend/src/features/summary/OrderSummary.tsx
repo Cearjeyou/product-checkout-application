@@ -63,6 +63,7 @@ function OrderSummary({ items, delivery, card }: OrderSummaryProps) {
           <QuoteBreakdown quote={quote} />
           <PaymentConfirmation
             total={formatPrice(quote.totalInCents, quote.currency)}
+            card={card}
           />
         </div>
       )}

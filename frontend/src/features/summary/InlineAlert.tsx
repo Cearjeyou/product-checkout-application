@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 interface InlineAlertProps {
   children: ReactNode;
-  action: ReactNode;
+  action?: ReactNode;
 }
 
 function InlineAlert({ children, action }: InlineAlertProps) {

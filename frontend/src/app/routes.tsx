@@ -43,6 +43,15 @@ export const routes: RouteObject[] = [
               return { Component: page.default };
             },
           },
+          {
+            path: 'payment',
+            hydrateFallbackElement: <></>,
+            lazy: async () => {
+              const page = await import('@/features/payment/PaymentPage.tsx');
+
+              return { Component: page.default };
+            },
+          },
           { path: '*', element: <NotFoundPage /> },
         ],
       },

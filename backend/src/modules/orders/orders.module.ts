@@ -50,6 +50,7 @@ import { OrderCustomerController } from './infrastructure/http/order-customer.co
 import { OrderDeliveryController } from './infrastructure/http/order-delivery.controller';
 import { OrdersController } from './infrastructure/http/orders.controller';
 import { PaymentContractsController } from './infrastructure/http/payment-contracts.controller';
+import { PaymentGatewayController } from './infrastructure/http/payment-gateway.controller';
 import { QuotesController } from './infrastructure/http/quotes.controller';
 import { TransactionsController } from './infrastructure/http/transactions.controller';
 import { BaseFeeEntity } from './infrastructure/persistence/base-fee.entity';
@@ -94,6 +95,7 @@ import { ResolvePaymentsTask } from './infrastructure/scheduling/resolve-payment
     TransactionsController,
     QuotesController,
     PaymentContractsController,
+    PaymentGatewayController,
   ],
   providers: [
     { provide: ORDER_REPOSITORY, useClass: TypeOrmOrderRepository },

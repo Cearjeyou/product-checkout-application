@@ -1,10 +1,19 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { Provider } from 'react-redux';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { createStore } from '@/app/store.ts';
 import type { Delivery } from '@/features/delivery/deliverySchema.ts';
+import { payPurchase } from '@/features/payment/payPurchase.ts';
+import { CardRejectedError } from '@/features/payment/tokenizeCard.ts';
+import { ApiError } from '@/shared/api/apiClient.ts';
 import type { Card } from '@/features/payment/cardSchema.ts';
 import OrderSummary from './OrderSummary.tsx';
+
+jest.mock('@/features/payment/payPurchase.ts', () => ({
+  payPurchase: jest.fn(),
+}));
 
 const items = [
   { productId: 'running', variantId: 'running-38', quantity: 2 },
@@ -59,6 +68,7 @@ const quote = {
 
 describe('OrderSummary', () => {
   const fetchMock = jest.spyOn(globalThis, 'fetch');
+  const payMock = jest.mocked(payPurchase);
   let responses: Record<string, () => Promise<Response>>;
 
   function fail(status: number) {
@@ -70,6 +80,7 @@ describe('OrderSummary', () => {
   }
 
   beforeEach(() => {
+    payMock.mockReset();
     responses = {
       quotes: answer(quote),
       'payment-contracts': answer({
@@ -95,9 +106,19 @@ describe('OrderSummary', () => {
           new QueryClient({ defaultOptions: { queries: { retry: false } } })
         }
       >
-        <MemoryRouter>
-          <OrderSummary items={items} delivery={delivery} card={card} />
-        </MemoryRouter>
+        <Provider store={createStore()}>
+          <MemoryRouter>
+            <Routes>
+              <Route
+                index
+                element={
+                  <OrderSummary items={items} delivery={delivery} card={card} />
+                }
+              />
+              <Route path="payment" element={<p>Tu pago</p>} />
+            </Routes>
+          </MemoryRouter>
+        </Provider>
       </QueryClientProvider>,
     );
   }
@@ -250,5 +271,60 @@ describe('OrderSummary', () => {
     expect(
       await screen.findByRole('checkbox', { name: /términos/ }),
     ).not.toBeChecked();
+  });
+
+  async function acceptAndPay() {
+    await userEvent.click(
+      await screen.findByRole('checkbox', { name: /términos/ }),
+    );
+    await userEvent.click(screen.getByRole('checkbox', { name: /datos/ }));
+    await userEvent.click(await findPayButton());
+  }
+
+  it('sends the payment only once and then waits for the result', async () => {
+    let finish = () => {};
+    payMock.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    renderSummary();
+    await acceptAndPay();
+
+    const button = screen.getByRole('button', { name: 'Procesando…' });
+    expect(button).toBeDisabled();
+    await userEvent.click(button);
+    expect(payMock).toHaveBeenCalledTimes(1);
+    expect(payMock).toHaveBeenCalledWith(expect.anything(), visa);
+
+    finish();
+    expect(await screen.findByText('Tu pago')).toBeVisible();
+  });
+
+  it.each([
+    [
+      new CardRejectedError(),
+      'La pasarela no aceptó la tarjeta. Revisa los datos.',
+    ],
+    [
+      new ApiError(409, 'ORDER.INSUFFICIENT_STOCK'),
+      'Ya no hay unidades suficientes. Revisa tu compra.',
+    ],
+    [
+      new ApiError(404, 'ORDER.VARIANT_NOT_FOUND'),
+      'Tu compra cambió. Revísala para continuar.',
+    ],
+    [
+      new TypeError('Failed to fetch'),
+      'No pudimos procesar el pago. Inténtalo de nuevo.',
+    ],
+    [new ApiError(500), 'No pudimos procesar el pago. Inténtalo de nuevo.'],
+  ])('explains the error %s and lets try again', async (error, message) => {
+    payMock.mockRejectedValue(error);
+    renderSummary();
+    await acceptAndPay();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(await findPayButton()).toBeEnabled();
   });
 });

@@ -9,7 +9,10 @@ export default class BrowserApiEnvironment extends TestEnvironment {
       fetch,
       Request,
       Response,
+      TextDecoder,
       TextEncoder,
+      Uint8Array,
     });
+    Object.defineProperty(this.global, 'crypto', { value: crypto });
   }
 }
