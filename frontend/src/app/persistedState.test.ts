@@ -1,6 +1,8 @@
+import type { CartState } from '@/features/cart/cartSlice.ts';
+import type { Delivery } from '@/features/delivery/deliverySchema.ts';
 import { loadPersistedState, savePersistedState } from './persistedState.ts';
 
-const cart = {
+const cart: CartState = {
   items: [
     {
       productId: '01a2be39-077f-7411-987e-a11652312c06',
@@ -9,33 +11,58 @@ const cart = {
     },
   ],
 };
+const delivery: Delivery = {
+  documentType: 'CC',
+  documentNumber: '1020304050',
+  verificationDigit: '',
+  firstName: 'Ana',
+  lastName: 'Pérez',
+  businessName: '',
+  email: 'ana@example.com',
+  phone: '300 123 4567',
+  departmentId: '01a2be39-0700-7000-8000-000000000001',
+  cityId: '01a2be39-0700-7000-8000-000000000002',
+  addressLine: 'Calle 10 # 20-30',
+  additionalDetails: '',
+};
 
 describe('persistedState', () => {
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
   });
 
   afterEach(() => {
     jest.restoreAllMocks();
   });
 
-  it('recovers the cart that was saved', () => {
-    savePersistedState({ cart });
+  it('recovers what was saved', () => {
+    savePersistedState({ cart, delivery });
 
-    expect(loadPersistedState()).toEqual({ cart });
+    expect(loadPersistedState()).toEqual({ cart, delivery });
+  });
+
+  it('keeps the personal data only until the tab closes', () => {
+    savePersistedState({ cart, delivery });
+
+    expect(localStorage.getItem('shoes-star')).toBe(JSON.stringify({ cart }));
+    expect(sessionStorage.getItem('shoes-star')).toBe(
+      JSON.stringify({ delivery }),
+    );
   });
 
   it('never saves other parts of the state, such as the card', () => {
-    const state = { cart, card: { number: '4242424242424242' } };
+    const state = { cart, delivery, card: { number: '4242424242424242' } };
 
     savePersistedState(state);
 
-    expect(localStorage).toHaveLength(1);
-    expect(localStorage.getItem('shoes-star')).toBe(JSON.stringify({ cart }));
+    expect(JSON.stringify([localStorage, sessionStorage])).not.toContain(
+      '4242',
+    );
   });
 
   it('finds nothing the first time', () => {
-    expect(loadPersistedState()).toBeUndefined();
+    expect(loadPersistedState()).toEqual({});
   });
 
   it.each([
@@ -45,10 +72,20 @@ describe('persistedState', () => {
       'units out of range',
       JSON.stringify({ cart: { items: [{ ...cart.items[0], quantity: 0 }] } }),
     ],
-  ])('discards %s', (_case, stored) => {
+  ])('discards a cart with %s', (_case, stored) => {
     localStorage.setItem('shoes-star', stored);
 
-    expect(loadPersistedState()).toBeUndefined();
+    expect(loadPersistedState()).toEqual({});
+  });
+
+  it('keeps the cart when the delivery is not valid', () => {
+    savePersistedState({ cart, delivery });
+    sessionStorage.setItem(
+      'shoes-star',
+      JSON.stringify({ delivery: { ...delivery, phone: '123' } }),
+    );
+
+    expect(loadPersistedState()).toEqual({ cart });
   });
 
   it('keeps working when the browser blocks the storage', () => {
@@ -58,7 +95,7 @@ describe('persistedState', () => {
     jest.spyOn(Storage.prototype, 'getItem').mockImplementation(block);
     jest.spyOn(Storage.prototype, 'setItem').mockImplementation(block);
 
-    expect(() => savePersistedState({ cart })).not.toThrow();
-    expect(loadPersistedState()).toBeUndefined();
+    expect(() => savePersistedState({ cart, delivery })).not.toThrow();
+    expect(loadPersistedState()).toEqual({});
   });
 });

@@ -1,9 +1,9 @@
 import { z } from 'zod';
+import { getDigits } from '@/shared/getDigits.ts';
 import { isExpired, parseExpiry } from './cardExpiry.ts';
 import {
   CARD_NUMBER_LENGTH,
   detectCardBrand,
-  getDigits,
   hasValidCheckDigit,
 } from './cardNumber.ts';
 

@@ -1,6 +1,22 @@
-import { getDigits } from './cardNumber.ts';
+import type { ChangeEvent } from 'react';
+import type { UseFormRegisterReturn } from 'react-hook-form';
+import { getDigits } from './getDigits.ts';
 
-export function formatInput(
+export function withFormat<Name extends string>(
+  field: UseFormRegisterReturn<Name>,
+  format: (value: string) => string,
+) {
+  return {
+    ...field,
+    onChange(event: ChangeEvent<HTMLInputElement>) {
+      formatInput(event.currentTarget, format);
+
+      return field.onChange(event);
+    },
+  };
+}
+
+function formatInput(
   input: HTMLInputElement,
   format: (value: string) => string,
 ) {
