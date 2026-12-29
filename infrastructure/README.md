@@ -1,6 +1,6 @@
 # Infraestructura
 
-La API y su base de datos se despliegan en AWS, en la región `us-east-1`, con Terraform.
+La tienda, su API y su base de datos se despliegan en AWS, en la región `us-east-1`, con Terraform. La web y la API responden desde el mismo dominio de CloudFront: `/api/*` va a la API y el resto a la web.
 
 | Archivo | Qué define |
 |---|---|
@@ -13,7 +13,9 @@ La API y su base de datos se despliegan en AWS, en la región `us-east-1`, con T
 | [permissions.tf](permissions.tf) | Roles de IAM de las tareas y de ECS |
 | [api.tf](api.tf) | La API en Amazon ECS Express Mode, con su balanceador, su certificado y su URL |
 | [migrations.tf](migrations.tf) | Tarea de ECS que aplica las migraciones y los datos iniciales con Flyway |
-| [outputs.tf](outputs.tf) | URL de la API y datos que usan los comandos de esta página |
+| [site.tf](site.tf) | Bucket privado con la web y la distribución de CloudFront que la sirve junto con la API |
+| [app-routes.js](app-routes.js) | Función de CloudFront que entrega `index.html` en las rutas de la app |
+| [outputs.tf](outputs.tf) | URL de la tienda y de la API, y datos que usan los comandos de esta página |
 
 El bucket con las imágenes de los productos y su distribución de CloudFront no están en esta configuración.
 
@@ -22,6 +24,7 @@ El bucket con las imágenes de los productos y su distribución de CloudFront no
 - [Terraform](https://developer.hashicorp.com/terraform/install) 1.17.3
 - [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) 2.32 o posterior, con la sesión iniciada con `aws login`
 - Docker
+- Node.js y pnpm, en las versiones de [frontend/README.md](../frontend/README.md#requisitos)
 
 Los comandos son para Bash y se ejecutan en esta carpeta.
 
@@ -60,11 +63,13 @@ Los comandos son para Bash y se ejecutan en esta carpeta.
 
 7. [Aplicar las migraciones y los datos iniciales](#aplicar-las-migraciones-y-los-datos-iniciales).
 
-`terraform output api_url` muestra la dirección de la API. Swagger está en `/api/docs`.
+8. [Publicar la web](#publicar-la-web).
+
+`terraform output site_url` muestra la dirección de la tienda. Swagger está en `/api/docs`.
 
 ## Desplegar otra versión
 
-Construir y subir las imágenes, cambiar `image_tag` en `terraform.tfvars`, ejecutar `terraform apply` y aplicar las migraciones.
+Construir y subir las imágenes, cambiar `image_tag` en `terraform.tfvars`, ejecutar `terraform apply`, aplicar las migraciones y publicar la web.
 
 ## Construir y subir las imágenes
 
@@ -86,10 +91,23 @@ aws ecs run-task --cluster shoes-star --task-definition shoes-star-migrations --
 aws logs tail /shoes-star/migrations --follow
 ```
 
+## Publicar la web
+
+```bash
+SITE_BUCKET=$(terraform output -raw site_bucket)
+
+pnpm --dir ../frontend install --frozen-lockfile
+pnpm --dir ../frontend build
+aws s3 sync ../frontend/dist/assets s3://$SITE_BUCKET/assets --cache-control "public, max-age=31536000, immutable"
+aws s3 sync ../frontend/dist s3://$SITE_BUCKET --exclude "assets/*" --cache-control "no-cache"
+```
+
+Los archivos de `assets/` llevan en su nombre un hash de su contenido, así que el navegador los guarda un año. `index.html` se consulta en cada visita y apunta a los archivos de la versión publicada.
+
 ## Eliminar todo
 
 ```bash
 terraform destroy
 ```
 
-Borra también la base de datos, sin copia final, y los secretos. El bucket del estado se conserva.
+Borra también la base de datos, sin copia final, los secretos y la web publicada. El bucket del estado se conserva.
