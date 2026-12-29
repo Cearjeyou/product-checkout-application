@@ -9,6 +9,8 @@ describe('CancelOrderUseCase', () => {
       findByIdempotencyKey: jest.fn(),
       create: jest.fn(),
       cancel: jest.fn().mockResolvedValue(result),
+      findExpired: jest.fn(),
+      expire: jest.fn(),
     };
 
     await expect(

@@ -16,6 +16,7 @@ import { InsufficientStockError } from '../../domain/errors/insufficient-stock.e
 import type { Order } from '../../domain/order';
 import type { OrderItem } from '../../domain/order-item';
 import { OrderReservation } from '../../domain/order-reservation';
+import { OrderStatus } from '../../domain/order-status';
 import { TransactionStatus } from '../../domain/transaction-status';
 import { CustomerEntity } from './customer.entity';
 import { DeliveryEntity } from './delivery.entity';
@@ -104,6 +105,42 @@ export class TypeOrmOrderRepository implements OrderRepository {
     });
   }
 
+  async findExpired(limit: number, now: Date): Promise<string[]> {
+    const orders = await this.dataSource.manager
+      .createQueryBuilder(OrderEntity, 'placed')
+      .select(['placed.id', 'placed.reference'])
+      .where('placed.status = :status', { status: OrderStatus.Pending })
+      .andWhere('placed.expiresAt <= :now', { now })
+      .andWhere(
+        (query) =>
+          `NOT EXISTS ${query
+            .subQuery()
+            .select('1')
+            .from(TransactionEntity, 'payment')
+            .where('payment.orderId = placed.id')
+            .andWhere('payment.status = :inProcess')
+            .andWhere('payment.submittedAt IS NOT NULL')
+            .getQuery()}`,
+        { inProcess: TransactionStatus.Pending },
+      )
+      .orderBy('placed.expiresAt', 'ASC')
+      .limit(limit)
+      .getMany();
+
+    return orders.map(({ reference }) => reference);
+  }
+
+  expire(reference: string, now: Date): Promise<void> {
+    return this.dataSource.transaction(async (manager) => {
+      const { orderId, reservation } = await this.lock(manager, reference);
+      const expired = reservation.expire(now);
+
+      if (expired !== reservation) {
+        await this.release(manager, orderId, expired, now);
+      }
+    });
+  }
+
   private async lock(
     manager: EntityManager,
     reference: string,
@@ -128,6 +165,7 @@ export class TypeOrmOrderRepository implements OrderRepository {
       reservation: new OrderReservation({
         reference,
         status: order.status,
+        expiresAt: order.expiresAt,
         hasPaymentInProcess,
       }),
     };

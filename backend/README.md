@@ -122,6 +122,8 @@ Al cancelar, la orden y la entrega quedan en `CANCELLED`, igual que la transacci
 | 401       | Falta el token de acceso o no es el de la orden                                                            |
 | 409       | La orden ya se pagó o venció (`ORDER.NOT_CANCELLABLE`), o tiene un pago en proceso (`PAYMENT.IN_PROGRESS`) |
 
+Una tarea busca cada minuto las órdenes pendientes que superaron su hora límite, hasta 50 por vuelta. Cada una queda en `EXPIRED`, y su entrega, su transacción y sus unidades cambian igual que al cancelar. Una orden con un pago en proceso no vence mientras no llegue el resultado. Si una orden falla, no cambia nada en ella, el log del servidor guarda un error con su número y las demás vencen.
+
 Swagger documenta las rutas en `/api/docs`.
 
 ## Pagos

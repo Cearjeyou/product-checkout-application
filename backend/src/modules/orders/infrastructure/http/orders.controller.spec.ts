@@ -269,6 +269,7 @@ describe('OrdersController', () => {
           new OrderReservation({
             reference: RESPONSE.reference,
             status: 'CANCELLED',
+            expiresAt: new Date(RESPONSE.expiresAt),
             hasPaymentInProcess: false,
           }),
         ),

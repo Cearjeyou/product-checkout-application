@@ -6,6 +6,7 @@ import { OrderStatus } from './order-status';
 export interface OrderReservationProps {
   readonly reference: string;
   readonly status: OrderStatus;
+  readonly expiresAt: Date;
   readonly hasPaymentInProcess: boolean;
 }
 
@@ -36,8 +37,20 @@ export class OrderReservation {
       return err(new PaymentInProgressError());
     }
 
-    return ok(
-      new OrderReservation({ ...this.props, status: OrderStatus.Cancelled }),
-    );
+    return ok(this.withStatus(OrderStatus.Cancelled));
+  }
+
+  expire(now: Date): OrderReservation {
+    const { status, expiresAt, hasPaymentInProcess } = this.props;
+    const canExpire =
+      status === OrderStatus.Pending &&
+      expiresAt <= now &&
+      !hasPaymentInProcess;
+
+    return canExpire ? this.withStatus(OrderStatus.Expired) : this;
+  }
+
+  private withStatus(status: OrderStatus): OrderReservation {
+    return new OrderReservation({ ...this.props, status });
   }
 }

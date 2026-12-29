@@ -33,6 +33,7 @@ import {
 } from './application/ports/variant.repository';
 import { CancelOrderUseCase } from './application/use-cases/cancel-order.use-case';
 import { CreateOrderUseCase } from './application/use-cases/create-order.use-case';
+import { ExpireOrdersUseCase } from './application/use-cases/expire-orders.use-case';
 import { GetPaymentUseCase } from './application/use-cases/get-payment.use-case';
 import { PayTransactionUseCase } from './application/use-cases/pay-transaction.use-case';
 import { ResolvePaymentsUseCase } from './application/use-cases/resolve-payments.use-case';
@@ -54,6 +55,7 @@ import { TypeOrmOrderRepository } from './infrastructure/persistence/typeorm-ord
 import { TypeOrmPaymentRepository } from './infrastructure/persistence/typeorm-payment.repository';
 import { TypeOrmVariantRepository } from './infrastructure/persistence/typeorm-variant.repository';
 import { RandomReferenceGenerator } from './infrastructure/random-reference.generator';
+import { ExpireOrdersTask } from './infrastructure/scheduling/expire-orders.task';
 import { ResolvePaymentsTask } from './infrastructure/scheduling/resolve-payments.task';
 
 @Module({
@@ -130,6 +132,11 @@ import { ResolvePaymentsTask } from './infrastructure/scheduling/resolve-payment
       inject: [ORDER_REPOSITORY],
     },
     {
+      provide: ExpireOrdersUseCase,
+      useFactory: (orders: OrderRepository) => new ExpireOrdersUseCase(orders),
+      inject: [ORDER_REPOSITORY],
+    },
+    {
       provide: PayTransactionUseCase,
       useFactory: (payments: PaymentRepository, gateway: PaymentGateway) =>
         new PayTransactionUseCase(payments, gateway),
@@ -156,6 +163,7 @@ import { ResolvePaymentsTask } from './infrastructure/scheduling/resolve-payment
       inject: [PAYMENT_REPOSITORY, PAYMENT_GATEWAY],
     },
     ResolvePaymentsTask,
+    ExpireOrdersTask,
   ],
 })
 export class OrdersModule {}

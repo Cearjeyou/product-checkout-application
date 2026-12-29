@@ -1,4 +1,10 @@
-import { type DataSource, IsNull, Not, QueryFailedError } from 'typeorm';
+import {
+  DataSource,
+  IsNull,
+  Not,
+  QueryFailedError,
+  SelectQueryBuilder,
+} from 'typeorm';
 import { StockEntity } from '../../../products/infrastructure/persistence/stock.entity';
 import { Customer } from '../../domain/customer';
 import { CustomerDocument } from '../../domain/customer-document';
@@ -334,7 +340,7 @@ describe('TypeOrmOrderRepository', () => {
     });
   });
 
-  describe('cancel', () => {
+  describe('cancel and expire', () => {
     const NOW = new Date('2026-12-29T03:00:00.000Z');
     const query = {
       update: jest.fn(),
@@ -355,7 +361,11 @@ describe('TypeOrmOrderRepository', () => {
     } as unknown as DataSource);
 
     function orderIs(status: OrderStatus): void {
-      closing.findOne.mockResolvedValue({ id: 'order-1', status });
+      closing.findOne.mockResolvedValue({
+        id: 'order-1',
+        status,
+        expiresAt: NOW,
+      });
     }
 
     beforeEach(() => {
@@ -457,6 +467,31 @@ describe('TypeOrmOrderRepository', () => {
       expect(closing.update).not.toHaveBeenCalled();
     });
 
+    it('closes an expired order in the same way', async () => {
+      await closingRepository.expire('ORD-7K3M9QX2TV', NOW);
+
+      expect(
+        closing.update.mock.calls.map(([table, , { status }]) => [
+          table,
+          status,
+        ]),
+      ).toEqual([
+        [OrderEntity, 'EXPIRED'],
+        [DeliveryEntity, 'CANCELLED'],
+        [TransactionEntity, 'CANCELLED'],
+      ]);
+      expect(query.execute).toHaveBeenCalledTimes(2);
+    });
+
+    it('writes nothing when the order cannot expire', async () => {
+      orderIs('PAID');
+
+      await closingRepository.expire('ORD-7K3M9QX2TV', NOW);
+
+      expect(closing.update).not.toHaveBeenCalled();
+      expect(query.execute).not.toHaveBeenCalled();
+    });
+
     it('fails when the order does not exist', async () => {
       closing.findOne.mockResolvedValue(null);
 
@@ -472,5 +507,30 @@ describe('TypeOrmOrderRepository', () => {
         closingRepository.cancel('ORD-7K3M9QX2TV', NOW),
       ).rejects.toThrow('Variant variant-a has no stock');
     });
+  });
+
+  it('finds the pending orders past their time limit, oldest first', async () => {
+    const now = new Date('2026-12-29T03:15:00.000Z');
+    const getMany = jest
+      .spyOn(SelectQueryBuilder.prototype, 'getMany')
+      .mockResolvedValue([{ reference: 'ORD-A' }, { reference: 'ORD-B' }]);
+    const dataSource = new DataSource({
+      type: 'postgres',
+      entities: [OrderEntity, TransactionEntity],
+    });
+    await dataSource['buildMetadatas']();
+
+    await expect(
+      new TypeOrmOrderRepository(dataSource).findExpired(50, now),
+    ).resolves.toEqual(['ORD-A', 'ORD-B']);
+
+    const [builder] = getMany.mock
+      .contexts as SelectQueryBuilder<OrderEntity>[];
+    const [sql, parameters] = builder.getQueryAndParameters();
+
+    expect(parameters).toEqual(['PENDING', now, 'PENDING']);
+    expect(sql).toContain('NOT EXISTS');
+    expect(sql).toMatch(/ORDER BY "placed"."expires_at" ASC LIMIT 50$/);
+    getMany.mockRestore();
   });
 });

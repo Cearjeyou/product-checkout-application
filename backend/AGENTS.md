@@ -66,8 +66,9 @@ When a task says how to test, follow it. When it says nothing, cover the behavio
 - A write that depends on the state of an order locks its row first, as `TypeOrmPaymentRepository.send` does. It changes `stocks` last, sorted by variant id.
 - Only `PaymentRepository.saveResult` stores the result of a payment: it also closes the order, and it ignores a transaction that already has a result.
 - Only `PaymentRepository.retry` adds a transaction to an existing order: an order never has two `PENDING` transactions, because two approvals would charge twice.
+- Only `OrderRepository.cancel` and `OrderRepository.expire` release the units of an order. Neither changes an order with a payment in process: a transaction in `PENDING` with `submitted_at`.
 - A route under `orders/:orderReference` uses `OrderAccessGuard`.
-- A test never calls the gateway. An end-to-end spec replaces `PAYMENT_GATEWAY` and `ResolvePaymentsTask`, as `payments.e2e-spec.ts` does.
+- A test never calls the gateway. An end-to-end spec replaces `PAYMENT_GATEWAY`, `ResolvePaymentsTask` and `ExpireOrdersTask`, as `payments.e2e-spec.ts` does.
 
 ## Modules
 

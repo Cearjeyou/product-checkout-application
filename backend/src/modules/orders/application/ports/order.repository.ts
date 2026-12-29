@@ -20,6 +20,8 @@ export interface OrderRepository {
     reference: string,
     now: Date,
   ): Promise<Result<OrderReservation, CancelOrderError>>;
+  findExpired(limit: number, now: Date): Promise<string[]>;
+  expire(reference: string, now: Date): Promise<void>;
 }
 
 export const ORDER_REPOSITORY = Symbol('OrderRepository');
