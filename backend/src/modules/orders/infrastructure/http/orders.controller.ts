@@ -22,6 +22,7 @@ import {
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import { ErrorResponse } from '../../../../shared/infrastructure/http/error.response';
+import { PaymentRateLimit } from '../../../../shared/infrastructure/http/payment-rate-limit.decorator';
 import { valueOrThrow } from '../../../../shared/infrastructure/http/value-or-throw';
 import { CancelOrderUseCase } from '../../application/use-cases/cancel-order.use-case';
 import { CreateOrderUseCase } from '../../application/use-cases/create-order.use-case';
@@ -46,6 +47,7 @@ export class OrdersController {
   ) {}
 
   @Post()
+  @PaymentRateLimit()
   @ApiOperation({
     summary: 'Crea una orden y su transacción pendiente',
     description:

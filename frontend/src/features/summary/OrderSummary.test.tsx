@@ -315,6 +315,10 @@ describe('OrderSummary', () => {
       'Tu compra cambió. Revísala para continuar.',
     ],
     [
+      new ApiError(429),
+      'Hiciste demasiados intentos. Espera un minuto e inténtalo de nuevo.',
+    ],
+    [
       new TypeError('Failed to fetch'),
       'No pudimos procesar el pago. Inténtalo de nuevo.',
     ],

@@ -144,6 +144,27 @@ describe('setupApp', () => {
     });
   });
 
+  describe('headers', () => {
+    it.each(['/api/v1/items/7', '/api/v1/unknown', '/api/docs'])(
+      'protects the answer of %s and does not let it be stored',
+      async (path) => {
+        const { headers } = await request(app.getHttpServer()).get(path);
+
+        expect(headers).toMatchObject({
+          'cache-control': 'no-store',
+          'x-content-type-options': 'nosniff',
+          'x-frame-options': 'DENY',
+          'referrer-policy': 'no-referrer',
+          'strict-transport-security': 'max-age=31536000; includeSubDomains',
+        });
+        expect(headers['content-security-policy']).toContain(
+          "frame-ancestors 'none'",
+        );
+        expect(headers).not.toHaveProperty('x-powered-by');
+      },
+    );
+  });
+
   describe('errors', () => {
     it('answers an unexpected error with a generic 500 and logs it', async () => {
       const logError = jest

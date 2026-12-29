@@ -37,6 +37,7 @@ cp .env.example .env
 | Variable                           | Obligatoria | Valor por defecto | Qué es                                                                               |
 | ---------------------------------- | ----------- | ----------------- | ------------------------------------------------------------------------------------ |
 | `PORT`                             | No          | `3000`            | Puerto en el que escucha la API                                                      |
+| `TRUSTED_PROXIES`                  | No          | `0`               | Proxies delante de la API que agregan la dirección del cliente                       |
 | `DB_HOST`                          | Sí          |                   | Host del servidor de PostgreSQL                                                      |
 | `DB_PORT`                          | Sí          |                   | Puerto del servidor de PostgreSQL                                                    |
 | `DB_NAME`                          | Sí          |                   | Nombre de la base de datos                                                           |
@@ -52,6 +53,14 @@ cp .env.example .env
 | `PAYMENT_GATEWAY_INTEGRITY_SECRET` | Sí          |                   | Secreto con el que se firman la referencia y el monto de cada pago                   |
 
 `src/config/env.schema.ts` declara cada variable y sus reglas. La API las valida al arrancar: si una no es válida o falta una obligatoria, no arranca y el error nombra la variable sin mostrar su valor.
+
+## Seguridad de las respuestas
+
+Todas las respuestas llevan las cabeceras de seguridad de NestJS y `Cache-Control: no-store`. Las listas de departamentos y ciudades reemplazan esa última por su propia caché.
+
+Cada dirección IP puede hacer 120 solicitudes por minuto a cada ruta, y 10 a las que crean una orden, crean una transacción o envían un pago. Al pasarse, la API responde 429 y la cabecera `Retry-After` dice cuántos segundos esperar. Las rutas de salud no tienen límite. La cuenta se lleva en la memoria del proceso.
+
+La API toma la dirección IP de la cabecera `X-Forwarded-For`, contando desde el final tantos proxies como diga `TRUSTED_PROXIES`.
 
 ## Base de datos
 

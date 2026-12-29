@@ -4,6 +4,7 @@ import { CardRejectedError } from '@/features/payment/tokenizeCard.ts';
 import { ApiError } from '@/shared/api/apiClient.ts';
 import InlineAlert from './InlineAlert.tsx';
 
+const TOO_MANY_REQUESTS = 429;
 const linkClasses = 'underline underline-offset-4';
 
 const purchaseMessages: Partial<Record<string, string>> = {
@@ -40,6 +41,14 @@ function PaymentError({ error }: { error: Error }) {
         }
       >
         {purchaseMessage}
+      </InlineAlert>
+    );
+  }
+
+  if (error instanceof ApiError && error.status === TOO_MANY_REQUESTS) {
+    return (
+      <InlineAlert>
+        Hiciste demasiados intentos. Espera un minuto e inténtalo de nuevo.
       </InlineAlert>
     );
   }
