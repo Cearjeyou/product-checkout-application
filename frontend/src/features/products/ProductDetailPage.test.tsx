@@ -1,7 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Provider } from 'react-redux';
 import { MemoryRouter, Route, Routes } from 'react-router';
+import { createStore } from '@/app/store.ts';
 import type { Product } from './product.ts';
 import ProductDetailPage from './ProductDetailPage.tsx';
 
@@ -35,13 +37,19 @@ describe('ProductDetailPage', () => {
     });
 
     render(
-      <QueryClientProvider client={queryClient}>
-        <MemoryRouter initialEntries={['/products/running-id']}>
-          <Routes>
-            <Route path="products/:productId" element={<ProductDetailPage />} />
-          </Routes>
-        </MemoryRouter>
-      </QueryClientProvider>,
+      <Provider store={createStore()}>
+        {' '}
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter initialEntries={['/products/running-id']}>
+            <Routes>
+              <Route
+                path="products/:productId"
+                element={<ProductDetailPage />}
+              />
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>
+      </Provider>,
     );
   }
 
@@ -89,14 +97,14 @@ describe('ProductDetailPage', () => {
     fetchMock.mockResolvedValueOnce(Response.json(running));
 
     renderPage();
-    const heading = await screen.findByRole('heading', { name: 'Tallas' });
-    const sizes = within(heading.closest('section')!).getAllByRole('listitem');
+    const sizes = within(
+      await screen.findByRole('group', { name: 'Tallas' }),
+    ).getAllByRole('radio');
 
-    expect(sizes.map((size) => size.textContent)).toEqual([
-      '384 unidades',
-      '38.51 unidad',
-      '39Agotada',
-    ]);
+    expect(sizes[0]).toHaveAccessibleName('38 4 unidades');
+    expect(sizes[1]).toHaveAccessibleName('38.5 1 unidad');
+    expect(sizes[2]).toHaveAccessibleName('39 Agotada');
+    expect(sizes[2]).toBeDisabled();
   });
 
   it('marks a sold out product and the missing photos', async () => {

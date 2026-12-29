@@ -1,8 +1,8 @@
+import AddToCartForm from '@/features/cart/AddToCartForm.tsx';
 import { formatPrice } from '@/shared/formatPrice.ts';
 import { formatAvailableUnits } from './formatAvailableUnits.ts';
 import type { Product } from './product.ts';
 import ProductGallery from './ProductGallery.tsx';
-import ProductSizes from './ProductSizes.tsx';
 
 interface ProductDetailProps {
   product: Product;
@@ -31,7 +31,7 @@ function ProductDetail({ product }: ProductDetailProps) {
           )}
         </div>
         <p className="max-w-prose">{product.description}</p>
-        <ProductSizes variants={product.variants} />
+        <AddToCartForm product={product} />
       </div>
     </article>
   );
