@@ -9,6 +9,7 @@ import { createStore } from '@/app/store.ts';
 import { itemAdded } from '@/features/cart/cartSlice.ts';
 import CardProvider from '@/features/payment/CardProvider.tsx';
 import type { Product } from '@/features/products/product.ts';
+import type { PaymentContracts, Quote } from './summaryQueries.ts';
 
 const productId = '01a2be39-077f-7411-987e-a11652312c06';
 const variantId = '01a2be39-0790-7000-8000-000000000038';
@@ -31,6 +32,28 @@ const product: Product = {
   ],
 };
 
+const quote: Quote = {
+  items: [
+    {
+      variantId,
+      productName: 'Tenis Nube',
+      size: '38',
+      quantity: 1,
+      unitPriceInCents: 45990000,
+      totalInCents: 45990000,
+    },
+  ],
+  subtotalInCents: 45990000,
+  baseFeeInCents: 300000,
+  deliveryFeeInCents: 800000,
+  totalInCents: 47090000,
+  currency: 'COP',
+};
+const contracts: PaymentContracts = {
+  terms: { url: 'https://contracts.test/terms.pdf', token: 'terms-token' },
+  personalData: { url: 'https://contracts.test/data.pdf', token: 'data-token' },
+};
+
 const user = userEvent.setup({ delay: null });
 
 describe('checkout', () => {
@@ -42,6 +65,8 @@ describe('checkout', () => {
     jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
     responses = {
       [`products/${productId}`]: () => Response.json(product),
+      quotes: () => Response.json(quote),
+      'payment-contracts': () => Response.json(contracts),
       departments: () =>
         Response.json({
           data: [
@@ -125,13 +150,17 @@ describe('checkout', () => {
     await clickButton('Ver resumen');
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Resumen' }),
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Confirma tu compra',
+      }),
     ).toBeVisible();
     expect(store.getState().delivery).toMatchObject({
       documentNumber: '1020304050',
       cityId: medellin,
     });
 
+    await clickButton('Entrega y tarjeta');
     await user.click(
       screen.getByRole('link', { name: 'Editar tarjeta y entrega' }),
     );

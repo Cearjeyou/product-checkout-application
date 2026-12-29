@@ -1,4 +1,4 @@
-import { ApiError, getFromApi } from './apiClient.ts';
+import { ApiError, getFromApi, postToApi } from './apiClient.ts';
 
 describe('getFromApi', () => {
   const fetchMock = jest.spyOn(globalThis, 'fetch');
@@ -30,5 +30,23 @@ describe('getFromApi', () => {
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
 
     await expect(getFromApi('/products')).rejects.toThrow('Failed to fetch');
+  });
+});
+
+describe('postToApi', () => {
+  it('sends the body as JSON', async () => {
+    const fetchMock = jest
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(Response.json({ total: 1 }));
+
+    await expect(postToApi('/quotes', { cityId: 'city' })).resolves.toEqual({
+      total: 1,
+    });
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/quotes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"cityId":"city"}',
+      signal: undefined,
+    });
   });
 });
