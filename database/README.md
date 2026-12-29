@@ -26,5 +26,6 @@ Los archivos de `seed/` son migraciones repetibles: Flyway las aplica en orden a
 | `R__01_shipping_zones_and_fees.sql` | Las tres zonas de envío, la tarifa base y la tarifa de envío de cada zona |
 | `R__02_locations.sql` | Colombia, sus 33 departamentos con su zona de envío y 1.122 municipios |
 | `R__03_catalog.sql` | 21 productos, sus 133 tallas y el stock de cada talla |
+| `R__04_product_images.sql` | 105 imágenes, cinco por producto: de lado, en tres cuartos, desde arriba, por detrás y la suela |
 
 Los departamentos y municipios provienen del conjunto de datos [DIVIPOLA- Códigos municipios](https://www.datos.gov.co/d/gdxc-w37w) del Departamento Administrativo Nacional de Estadística (DANE), con corte al 30 de diciembre de 2024 y licencia Creative Commons Atribución-CompartirIgual 4.0. Son 1.103 municipios, 18 áreas no municipalizadas y la isla de San Andrés. La fuente publica los nombres en mayúsculas; aquí se guardan con mayúscula inicial.
