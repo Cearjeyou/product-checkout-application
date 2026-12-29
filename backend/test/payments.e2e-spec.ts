@@ -151,6 +151,13 @@ describe('Payments (e2e)', () => {
       .set('Authorization', `Bearer ${token}`);
   }
 
+  function read({ reference, accessToken }: CreatedOrder, resource = '') {
+    return request(app.getHttpServer())
+      .get(`/api/v1/orders/${reference}${resource}`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .expect(200);
+  }
+
   function retry(
     order: CreatedOrder,
     key: string = randomUUID(),
@@ -414,6 +421,28 @@ describe('Payments (e2e)', () => {
         orderStatus: 'PAID',
       });
       expect((await find(order)).body.status).toBe('DECLINED');
+    });
+
+    it('is the transaction of the order, which shows its payment and its delivery', async () => {
+      const order = await createDeclinedOrder();
+      const { body: attempt } = await retry(order).expect(201);
+
+      expect((await read(order)).body).toMatchObject({
+        status: 'PENDING',
+        transaction: { reference: attempt.reference, status: 'PENDING' },
+      });
+
+      gateway.charge.mockResolvedValue(ok({ ...PENDING, status: 'APPROVED' }));
+      await pay({ ...order, transaction: attempt }).expect(200);
+
+      expect((await read(order)).body).toMatchObject({
+        status: 'PAID',
+        transaction: { reference: attempt.reference, status: 'APPROVED' },
+      });
+      expect((await read(order, '/delivery')).body).toMatchObject({
+        status: 'ASSIGNED',
+        assignedAt: expect.any(String),
+      });
     });
 
     it('changes nothing in the order, its sizes, its delivery or the stock', async () => {

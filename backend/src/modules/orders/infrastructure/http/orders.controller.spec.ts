@@ -6,8 +6,11 @@ import { setupApp } from '../../../../app.setup';
 import { err, ok } from '../../../../shared/domain/result';
 import { CancelOrderUseCase } from '../../application/use-cases/cancel-order.use-case';
 import { CreateOrderUseCase } from '../../application/use-cases/create-order.use-case';
+import { GetOrderUseCase } from '../../application/use-cases/get-order.use-case';
 import { InsufficientStockError } from '../../domain/errors/insufficient-stock.error';
+import { OrderNotFoundError } from '../../domain/errors/order-not-found.error';
 import { PaymentInProgressError } from '../../domain/errors/payment-in-progress.error';
+import { OrderItem } from '../../domain/order-item';
 import { OrderReservation } from '../../domain/order-reservation';
 import { OrderAccessToken } from './order-access-token';
 import { OrdersController } from './orders.controller';
@@ -51,6 +54,7 @@ const RESPONSE = {
 
 describe('OrdersController', () => {
   const createOrder = { execute: jest.fn() };
+  const getOrder = { execute: jest.fn() };
   const cancelOrder = { execute: jest.fn() };
   let app: INestApplication<App>;
 
@@ -59,6 +63,7 @@ describe('OrdersController', () => {
       controllers: [OrdersController],
       providers: [
         { provide: CreateOrderUseCase, useValue: createOrder },
+        { provide: GetOrderUseCase, useValue: getOrder },
         { provide: CancelOrderUseCase, useValue: cancelOrder },
         { provide: OrderAccessToken, useValue: ACCESS_TOKEN },
       ],
@@ -260,6 +265,76 @@ describe('OrdersController', () => {
       ...BODY,
       items: [ITEM, { variantId: OTHER_VARIANT_ID, quantity: 10 }],
     }).expect(201);
+  });
+
+  describe('query', () => {
+    beforeEach(() => {
+      getOrder.execute.mockReset().mockResolvedValue(
+        ok({
+          ...RESPONSE,
+          expiresAt: new Date(RESPONSE.expiresAt),
+          idempotencyKey: KEY,
+          customer: CUSTOMER,
+          delivery: DELIVERY,
+          items: [
+            new OrderItem({
+              variantId: VARIANT_ID,
+              productName: 'Tenis Nube Running',
+              sku: 'TEN-001-40',
+              size: '40',
+              quantity: 2,
+              unitPriceInCents: 45990000,
+            }),
+          ],
+        }),
+      );
+    });
+
+    function find(token = RESPONSE.accessToken) {
+      return request(app.getHttpServer())
+        .get(`/api/v1/orders/${RESPONSE.reference}`)
+        .set('Authorization', `Bearer ${token}`);
+    }
+
+    it('answers the order with its sizes, without personal data or the token', async () => {
+      const { accessToken: _accessToken, ...summary } = RESPONSE;
+
+      const response = await find().expect(200);
+
+      expect(response.body).toEqual({
+        ...summary,
+        items: [
+          {
+            productName: 'Tenis Nube Running',
+            size: '40',
+            quantity: 2,
+            unitPriceInCents: 45990000,
+            totalInCents: 91980000,
+          },
+        ],
+      });
+      expect(response.headers['cache-control']).toBe('no-store');
+      expect(getOrder.execute).toHaveBeenCalledWith(RESPONSE.reference);
+    });
+
+    it('answers 404 when the order does not exist', async () => {
+      getOrder.execute.mockResolvedValue(err(new OrderNotFoundError()));
+
+      const response = await find().expect(404);
+
+      expect(response.body).toEqual({
+        message: 'Order not found',
+        error: 'Not Found',
+        statusCode: 404,
+        errorCode: 'ORDER.NOT_FOUND',
+      });
+    });
+
+    it('answers 401 with the token of another order', async () => {
+      await find(ACCESS_TOKEN.sign('ORD-0000000000')).expect(401);
+
+      expect(getOrder.execute).not.toHaveBeenCalled();
+    });
   });
 
   describe('cancellation', () => {

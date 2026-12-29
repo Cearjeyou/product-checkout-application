@@ -34,6 +34,9 @@ import {
 import { CancelOrderUseCase } from './application/use-cases/cancel-order.use-case';
 import { CreateOrderUseCase } from './application/use-cases/create-order.use-case';
 import { ExpireOrdersUseCase } from './application/use-cases/expire-orders.use-case';
+import { GetOrderCustomerUseCase } from './application/use-cases/get-order-customer.use-case';
+import { GetOrderDeliveryUseCase } from './application/use-cases/get-order-delivery.use-case';
+import { GetOrderUseCase } from './application/use-cases/get-order.use-case';
 import { GetPaymentUseCase } from './application/use-cases/get-payment.use-case';
 import { PayTransactionUseCase } from './application/use-cases/pay-transaction.use-case';
 import { ResolvePaymentsUseCase } from './application/use-cases/resolve-payments.use-case';
@@ -41,6 +44,8 @@ import { RetryPaymentUseCase } from './application/use-cases/retry-payment.use-c
 import { HttpPaymentGateway } from './infrastructure/gateway/http-payment-gateway';
 import { createPaymentGatewayHttpOptions } from './infrastructure/gateway/payment-gateway-http.options';
 import { OrderAccessToken } from './infrastructure/http/order-access-token';
+import { OrderCustomerController } from './infrastructure/http/order-customer.controller';
+import { OrderDeliveryController } from './infrastructure/http/order-delivery.controller';
 import { OrdersController } from './infrastructure/http/orders.controller';
 import { TransactionsController } from './infrastructure/http/transactions.controller';
 import { BaseFeeEntity } from './infrastructure/persistence/base-fee.entity';
@@ -78,7 +83,12 @@ import { ResolvePaymentsTask } from './infrastructure/scheduling/resolve-payment
       StockEntity,
     ]),
   ],
-  controllers: [OrdersController, TransactionsController],
+  controllers: [
+    OrdersController,
+    OrderCustomerController,
+    OrderDeliveryController,
+    TransactionsController,
+  ],
   providers: [
     { provide: ORDER_REPOSITORY, useClass: TypeOrmOrderRepository },
     { provide: PAYMENT_REPOSITORY, useClass: TypeOrmPaymentRepository },
@@ -125,6 +135,23 @@ import { ResolvePaymentsTask } from './infrastructure/scheduling/resolve-payment
         REFERENCE_GENERATOR,
         ConfigService,
       ],
+    },
+    {
+      provide: GetOrderUseCase,
+      useFactory: (orders: OrderRepository) => new GetOrderUseCase(orders),
+      inject: [ORDER_REPOSITORY],
+    },
+    {
+      provide: GetOrderCustomerUseCase,
+      useFactory: (orders: OrderRepository) =>
+        new GetOrderCustomerUseCase(orders),
+      inject: [ORDER_REPOSITORY],
+    },
+    {
+      provide: GetOrderDeliveryUseCase,
+      useFactory: (orders: OrderRepository) =>
+        new GetOrderDeliveryUseCase(orders),
+      inject: [ORDER_REPOSITORY],
     },
     {
       provide: CancelOrderUseCase,

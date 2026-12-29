@@ -68,6 +68,8 @@ When a task says how to test, follow it. When it says nothing, cover the behavio
 - Only `PaymentRepository.retry` adds a transaction to an existing order: an order never has two `PENDING` transactions, because two approvals would charge twice.
 - Only `OrderRepository.cancel` and `OrderRepository.expire` release the units of an order. Neither changes an order with a payment in process: a transaction in `PENDING` with `submitted_at`.
 - A route under `orders/:orderReference` uses `OrderAccessGuard`.
+- A query under `orders/:orderReference` uses `OrderQuery`, which adds the guard, the `no-store` header and the 401 and 404 answers in Swagger.
+- The name, email and phone of the customer of an order come from the copy in `orders` and `deliveries`, never from `customers`: a later purchase with the same document overwrites that row.
 - A test never calls the gateway. An end-to-end spec replaces `PAYMENT_GATEWAY`, `ResolvePaymentsTask` and `ExpireOrdersTask`, as `payments.e2e-spec.ts` does.
 
 ## Modules

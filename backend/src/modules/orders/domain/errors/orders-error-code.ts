@@ -1,4 +1,5 @@
 export const OrderErrorCode = {
+  NotFound: 'ORDER.NOT_FOUND',
   InvalidDocument: 'ORDER.INVALID_DOCUMENT',
   InvalidCustomerName: 'ORDER.INVALID_CUSTOMER_NAME',
   VariantNotFound: 'ORDER.VARIANT_NOT_FOUND',

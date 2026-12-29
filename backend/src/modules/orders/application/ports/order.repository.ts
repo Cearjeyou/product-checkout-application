@@ -5,6 +5,8 @@ import type { InsufficientStockError } from '../../domain/errors/insufficient-st
 import type { OrderNotCancellableError } from '../../domain/errors/order-not-cancellable.error';
 import type { PaymentInProgressError } from '../../domain/errors/payment-in-progress.error';
 import type { Order } from '../../domain/order';
+import type { OrderCustomer } from '../../domain/order-customer';
+import type { OrderDelivery } from '../../domain/order-delivery';
 import type { OrderReservation } from '../../domain/order-reservation';
 
 export type SaveOrderError =
@@ -15,6 +17,9 @@ export type CancelOrderError =
 
 export interface OrderRepository {
   findByIdempotencyKey(key: string): Promise<Order | undefined>;
+  findByReference(reference: string): Promise<Order | undefined>;
+  findCustomer(reference: string): Promise<OrderCustomer | undefined>;
+  findDelivery(reference: string): Promise<OrderDelivery | undefined>;
   create(order: Order): Promise<Result<Order, SaveOrderError>>;
   cancel(
     reference: string,

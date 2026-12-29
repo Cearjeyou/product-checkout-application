@@ -63,6 +63,9 @@ describe('CreateOrderUseCase', () => {
   const useCase = new CreateOrderUseCase(
     {
       findByIdempotencyKey,
+      findByReference: jest.fn(),
+      findCustomer: jest.fn(),
+      findDelivery: jest.fn(),
       create,
       cancel: jest.fn(),
       findExpired: jest.fn(),

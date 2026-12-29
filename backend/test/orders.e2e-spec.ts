@@ -240,6 +240,123 @@ describe('Orders (e2e)', () => {
     });
   });
 
+  describe('the queries of an order', () => {
+    function find(
+      { reference, accessToken }: { reference: string; accessToken: string },
+      resource = '',
+    ) {
+      return request(app.getHttpServer())
+        .get(`/api/v1/orders/${reference}${resource}`)
+        .set('Authorization', `Bearer ${accessToken}`);
+    }
+
+    it('answer the order, its customer and its delivery', async () => {
+      const { body: created } = await post(
+        await bodyFor({ 'TEN-003-39': 1, 'TEN-001-40': 2 }),
+      ).expect(201);
+      const { accessToken: _accessToken, ...summary } = created;
+
+      const order = await find(created).expect(200);
+      const customer = await find(created, '/customer').expect(200);
+      const delivery = await find(created, '/delivery').expect(200);
+
+      expect(order.body).toEqual({
+        ...summary,
+        items: [
+          {
+            productName: 'Tenis Retro 74',
+            size: '39',
+            quantity: 1,
+            unitPriceInCents: 32990000,
+            totalInCents: 32990000,
+          },
+          {
+            productName: 'Tenis Nube Running',
+            size: '40',
+            quantity: 2,
+            unitPriceInCents: 45990000,
+            totalInCents: 91980000,
+          },
+        ],
+      });
+      expect(customer.body).toEqual({
+        name: 'Ana Pérez',
+        documentType: 'CC',
+        documentNumber: '******4050',
+        email: 'ana@example.com',
+        phone: '+573001234567',
+      });
+      expect(delivery.body).toEqual({
+        status: 'PENDING',
+        recipientName: 'Ana Pérez',
+        recipientPhone: '+573001234567',
+        department: 'Antioquia',
+        city: 'Medellín',
+        addressLine: 'Calle 10 # 20-30',
+        additionalDetails: 'Apto 301',
+        assignedAt: null,
+      });
+
+      for (const { headers } of [order, customer, delivery]) {
+        expect(headers['cache-control']).toBe('no-store');
+      }
+    });
+
+    it('do not show the data of a later purchase with the same document', async () => {
+      const body = await bodyFor({ 'TEN-001-40': 1 });
+      const { body: first } = await post(body).expect(201);
+      await post({
+        ...body,
+        customer: {
+          ...CUSTOMER,
+          firstName: 'Otra',
+          lastName: 'Persona',
+          email: 'otra@example.com',
+          phone: '+573009999999',
+        },
+      }).expect(201);
+
+      const { body: customer } = await find(first, '/customer').expect(200);
+
+      expect(customer).toMatchObject({
+        name: 'Ana Pérez',
+        email: 'ana@example.com',
+        phone: '+573001234567',
+      });
+    });
+
+    it.each(['', '/customer', '/delivery'])(
+      'answer 401 to orders/:orderReference%s without the token of the order',
+      async (resource) => {
+        const body = await bodyFor({ 'TEN-001-40': 1 });
+        const { body: mine } = await post(body).expect(201);
+        const { body: other } = await post(body).expect(201);
+
+        await find(
+          { reference: mine.reference, accessToken: other.accessToken },
+          resource,
+        ).expect(401);
+        await request(app.getHttpServer())
+          .get(`/api/v1/orders/${mine.reference}${resource}`)
+          .expect(401);
+      },
+    );
+
+    it.each(['', '/customer', '/delivery'])(
+      'answer 404 to orders/:orderReference%s when the order is not stored',
+      async (resource) => {
+        const { body: created } = await post(
+          await bodyFor({ 'TEN-001-40': 1 }),
+        ).expect(201);
+        await database.query('TRUNCATE orders CASCADE');
+
+        const response = await find(created, resource).expect(404);
+
+        expect(response.body.errorCode).toBe('ORDER.NOT_FOUND');
+      },
+    );
+  });
+
   describe('a repeated request', () => {
     it('answers the same order without creating another', async () => {
       const body = await bodyFor({ 'TEN-001-40': 2, 'TEN-001-41': 1 });
