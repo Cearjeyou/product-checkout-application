@@ -344,7 +344,7 @@ Imágenes de un producto, en orden. La de menor posición es la principal.
 | `chk_product_images_width_positive` | `CHECK (width > 0)` |
 | `chk_product_images_height_positive` | `CHECK (height > 0)` |
 
-Las imágenes se preparan cuadradas y en formato WebP. Es una regla de producción de las imágenes, no una restricción de la base de datos.
+Las imágenes se preparan cuadradas, en formato WebP y con un peso menor de 100 KB. Es una regla de producción de las imágenes, no una restricción de la base de datos.
 
 ### stocks
 
