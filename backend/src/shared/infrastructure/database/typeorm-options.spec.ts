@@ -27,6 +27,12 @@ describe('createTypeOrmOptions', () => {
     });
   });
 
+  it('loads the table classes that each module registers', () => {
+    expect(createTypeOrmOptions(config)).toMatchObject({
+      autoLoadEntities: true,
+    });
+  });
+
   it('never lets TypeORM create or alter the schema', () => {
     expect(createTypeOrmOptions(config)).toMatchObject({ synchronize: false });
   });

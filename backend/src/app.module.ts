@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { envSchema } from './config/env.schema';
 import { HealthModule } from './modules/health/health.module';
+import { LocationsModule } from './modules/locations/locations.module';
 import { DatabaseModule } from './shared/infrastructure/database/database.module';
 
 @Module({
@@ -9,6 +10,7 @@ import { DatabaseModule } from './shared/infrastructure/database/database.module
     ConfigModule.forRoot({ isGlobal: true, validationSchema: envSchema }),
     DatabaseModule,
     HealthModule,
+    LocationsModule,
   ],
 })
 export class AppModule {}

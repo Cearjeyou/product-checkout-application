@@ -65,6 +65,17 @@ Las migraciones y los datos iniciales están descritos en [database/README.md](.
 | `GET /health/live`  | 200 mientras el proceso está en ejecución. No consulta la base de datos                                                     |
 | `GET /health/ready` | 200 si la base de datos responde y 503 si no. El error de la base de datos queda en el log del servidor, no en la respuesta |
 
+## Departamentos y ciudades
+
+| Ruta                                 | Qué responde                                                                                                                                                               |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/departments`            | 200 con los departamentos, ordenados por nombre                                                                                                                            |
+| `GET /api/v1/departments/:id/cities` | 200 con las ciudades del departamento, ordenadas por nombre. 400 si `:id` no es un UUID y 404, con el código `LOCATION.DEPARTMENT_NOT_FOUND`, si el departamento no existe |
+
+Cada lista llega dentro de `data` y sus elementos tienen `id` y `name`. Las respuestas 200 llevan la cabecera `Cache-Control: public, max-age=3600`.
+
+Swagger documenta las rutas en `/api/docs`.
+
 ## Resultados y errores
 
 Los casos de uso siguen Railway Oriented Programming: cada paso devuelve un resultado en lugar de lanzar una excepción, y un fallo salta los pasos que quedan.

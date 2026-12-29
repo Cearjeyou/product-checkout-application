@@ -12,6 +12,12 @@ const database = {
 
 const databaseVariables = Object.keys(database);
 
+const dataSourceWithoutConnection = {
+  options: {},
+  entityMetadatas: [],
+  getRepository: () => ({}),
+};
+
 function without(name: string) {
   return Object.fromEntries(
     Object.entries(database).filter(([key]) => key !== name),
@@ -31,7 +37,7 @@ async function readPortFromAppModule(): Promise<number> {
       imports: [AppModule],
     })
       .overrideProvider(DataSource)
-      .useValue({})
+      .useValue(dataSourceWithoutConnection)
       .compile();
 
     port = moduleRef
