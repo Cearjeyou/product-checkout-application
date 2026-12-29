@@ -5,6 +5,8 @@ import {
   QueryFailedError,
   SelectQueryBuilder,
 } from 'typeorm';
+import { CityEntity } from '../../../locations/infrastructure/persistence/city.entity';
+import { DepartmentEntity } from '../../../locations/infrastructure/persistence/department.entity';
 import { StockEntity } from '../../../products/infrastructure/persistence/stock.entity';
 import { Customer } from '../../domain/customer';
 import { CustomerDocument } from '../../domain/customer-document';
@@ -96,13 +98,15 @@ describe('TypeOrmOrderRepository', () => {
   const reserve = jest.fn();
   const findOneBy = jest.fn();
   const findOneByOrFail = jest.fn();
-  const findBy = jest.fn();
+  const findOneOrFail = jest.fn();
+  const find = jest.fn();
   const manager = {
     insert,
     upsert,
     findOneBy,
     findOneByOrFail,
-    findBy,
+    findOneOrFail,
+    find,
     createQueryBuilder: () => ({
       update: (table: unknown) => ({
         set: (values: Record<string, () => string>) => ({
@@ -320,7 +324,7 @@ describe('TypeOrmOrderRepository', () => {
           table === TransactionEntity ? { reference: 'TRX-B4N8WZ6HRC' } : {},
         ),
       );
-      findBy.mockResolvedValue([{ variantId: 'variant-a' }]);
+      find.mockResolvedValue([{ variantId: 'variant-a' }]);
 
       const order = await repository.findByIdempotencyKey('key-1');
 
@@ -329,13 +333,113 @@ describe('TypeOrmOrderRepository', () => {
         items: [{ variantId: 'variant-a' }],
         transaction: { reference: 'TRX-B4N8WZ6HRC' },
       });
-      expect(findBy).toHaveBeenCalledWith(OrderItemEntity, {
-        orderId: 'order-1',
+      expect(find).toHaveBeenCalledWith(OrderItemEntity, {
+        where: { orderId: 'order-1' },
+        order: { id: 'ASC' },
       });
       expect(findOneByOrFail.mock.calls).toEqual([
+        [TransactionEntity, { orderId: 'order-1', idempotencyKey: 'key-1' }],
         [CustomerEntity, { id: 'customer-1' }],
         [DeliveryEntity, { orderId: 'order-1' }],
-        [TransactionEntity, { orderId: 'order-1', idempotencyKey: 'key-1' }],
+      ]);
+    });
+  });
+
+  describe('the queries by reference', () => {
+    const ORDER = {
+      id: 'order-1',
+      customerId: 'customer-1',
+      reference: 'ORD-7K3M9QX2TV',
+      customerEmail: 'orden@example.com',
+    };
+    const DELIVERY = {
+      status: 'PENDING',
+      cityId: 'city-1',
+      recipientName: 'Ana Pérez',
+      recipientPhone: '+573001234567',
+      addressLine: 'Calle 10 # 20-30',
+      additionalDetails: null,
+      assignedAt: null,
+    };
+    let rows: Map<unknown, object>;
+
+    beforeEach(() => {
+      rows = new Map<unknown, object>([
+        [
+          CustomerEntity,
+          {
+            documentType: 'CC',
+            documentNumber: '1020304050',
+            firstName: 'Otro',
+            lastName: 'Nombre',
+            email: 'reciente@example.com',
+            phone: '+573000000000',
+          },
+        ],
+        [DeliveryEntity, DELIVERY],
+        [CityEntity, { departmentId: 'department-1', name: 'Medellín' }],
+        [DepartmentEntity, { name: 'Antioquia' }],
+      ]);
+      findOneBy.mockResolvedValue(ORDER);
+      findOneByOrFail.mockImplementation((table) =>
+        Promise.resolve(rows.get(table)),
+      );
+    });
+
+    it.each(['findByReference', 'findCustomer', 'findDelivery'] as const)(
+      '%s returns nothing when the order does not exist',
+      async (method) => {
+        findOneBy.mockResolvedValue(null);
+
+        await expect(
+          repository[method]('ORD-7K3M9QX2TV'),
+        ).resolves.toBeUndefined();
+        expect(findOneBy).toHaveBeenCalledWith(OrderEntity, {
+          reference: 'ORD-7K3M9QX2TV',
+        });
+      },
+    );
+
+    it('returns the order with its last transaction', async () => {
+      find.mockResolvedValue([{ variantId: 'variant-a' }]);
+      findOneOrFail.mockResolvedValue({ reference: 'TRX-B4N8WZ6HRC' });
+
+      await expect(
+        repository.findByReference('ORD-7K3M9QX2TV'),
+      ).resolves.toMatchObject({
+        reference: 'ORD-7K3M9QX2TV',
+        items: [{ variantId: 'variant-a' }],
+        transaction: { reference: 'TRX-B4N8WZ6HRC' },
+      });
+      expect(findOneOrFail).toHaveBeenCalledWith(TransactionEntity, {
+        where: { orderId: 'order-1' },
+        order: { id: 'DESC' },
+      });
+    });
+
+    it('returns the customer with the contact data of the order, not the most recent', async () => {
+      await expect(repository.findCustomer('ORD-7K3M9QX2TV')).resolves.toEqual({
+        document: new CustomerDocument({ type: 'CC', number: '1020304050' }),
+        name: 'Ana Pérez',
+        email: 'orden@example.com',
+        phone: '+573001234567',
+      });
+    });
+
+    it('returns the delivery with the names of its city and department', async () => {
+      const { cityId: _cityId, ...delivery } = DELIVERY;
+
+      await expect(repository.findDelivery('ORD-7K3M9QX2TV')).resolves.toEqual({
+        ...delivery,
+        additionalDetails: undefined,
+        assignedAt: undefined,
+        city: 'Medellín',
+        department: 'Antioquia',
+      });
+      expect(findOneByOrFail.mock.calls).toEqual([
+        [DeliveryEntity, { orderId: 'order-1' }],
+        [CityEntity, { id: 'city-1' }],
+        [DepartmentEntity, { id: 'department-1' }],
       ]);
     });
   });

@@ -6,6 +6,7 @@ import { InsufficientStockError } from './insufficient-stock.error';
 import { InvalidCustomerNameError } from './invalid-customer-name.error';
 import { InvalidDocumentError } from './invalid-document.error';
 import { OrderNotCancellableError } from './order-not-cancellable.error';
+import { OrderNotFoundError } from './order-not-found.error';
 import { OrderNotPayableError } from './order-not-payable.error';
 import { PaymentAlreadySentError } from './payment-already-sent.error';
 import { PaymentGatewayUnavailableError } from './payment-gateway-unavailable.error';
@@ -15,6 +16,12 @@ import { VariantNotFoundError } from './variant-not-found.error';
 
 describe('order errors', () => {
   it.each([
+    {
+      error: new OrderNotFoundError(),
+      code: 'ORDER.NOT_FOUND',
+      kind: 'not_found',
+      message: 'Order not found',
+    },
     {
       error: new InvalidDocumentError('The document is not valid'),
       code: 'ORDER.INVALID_DOCUMENT',

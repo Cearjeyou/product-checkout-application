@@ -17,7 +17,7 @@ export class OrderTransactionResponse {
   status: TransactionStatus;
 }
 
-export class OrderResponse {
+export class OrderSummaryResponse {
   @ApiProperty({ description: 'Número de la orden', example: 'ORD-7K3M9QX2TV' })
   reference: string;
 
@@ -56,13 +56,49 @@ export class OrderResponse {
   })
   expiresAt: Date;
 
+  @ApiProperty({ description: 'Última transacción de la orden' })
+  transaction: OrderTransactionResponse;
+}
+
+export class OrderResponse extends OrderSummaryResponse {
   @ApiProperty({
     description:
       'Token para pagar y consultar la orden, en la cabecera Authorization como Bearer',
     example: 'example-access-token',
   })
   accessToken: string;
+}
 
-  @ApiProperty({ description: 'Transacción con la que se paga la orden' })
-  transaction: OrderTransactionResponse;
+export class OrderItemResponse {
+  @ApiProperty({
+    description: 'Nombre del producto al momento de la compra',
+    example: 'Tenis Nube Running',
+  })
+  productName: string;
+
+  @ApiProperty({ description: 'Talla', example: '40' })
+  size: string;
+
+  @ApiProperty({ description: 'Unidades compradas', example: 2 })
+  quantity: number;
+
+  @ApiProperty({
+    description: 'Precio de una unidad, en centavos',
+    example: 45990000,
+  })
+  unitPriceInCents: number;
+
+  @ApiProperty({
+    description: 'Precio de todas las unidades, en centavos',
+    example: 91980000,
+  })
+  totalInCents: number;
+}
+
+export class OrderDetailResponse extends OrderSummaryResponse {
+  @ApiProperty({
+    description: 'Tallas de la orden',
+    type: [OrderItemResponse],
+  })
+  items: OrderItemResponse[];
 }

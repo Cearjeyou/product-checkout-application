@@ -113,6 +113,21 @@ La cabecera `Idempotency-Key` es obligatoria y lleva un UUID por compra. Repetir
 | 409       | Una talla no tiene unidades suficientes (`ORDER.INSUFFICIENT_STOCK`)                                                      |
 | 422       | La clave ya se usó con otra solicitud (`ORDER.IDEMPOTENCY_KEY_REUSED`)                                                    |
 
+Tres rutas consultan una orden. Exigen la cabecera `Authorization: Bearer` con el `accessToken` de la orden:
+
+| Ruta                                          | Qué responde                                                                                                                     |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/orders/:orderReference`          | 200 con el estado, los montos, la hora límite para pagar, las tallas (`items`) y la última transacción de la orden               |
+| `GET /api/v1/orders/:orderReference/customer` | 200 con el nombre, el documento, el correo y el teléfono del cliente. Del número de documento solo se ven los últimos caracteres |
+| `GET /api/v1/orders/:orderReference/delivery` | 200 con el estado de la entrega, quien recibe, el departamento, la ciudad y la dirección                                         |
+
+El nombre, el correo y el teléfono son los que se escribieron en esa orden, aunque el cliente haya usado otros en otra compra. Las respuestas 200 llevan la cabecera `Cache-Control: no-store`.
+
+| Respuesta | Cuándo                                          |
+| --------- | ----------------------------------------------- |
+| 401       | Falta el token de acceso o no es el de la orden |
+| 404       | La orden no existe (`ORDER.NOT_FOUND`)          |
+
 `POST /api/v1/orders/:orderReference/cancellation` cancela una orden pendiente. Exige la cabecera `Authorization: Bearer` con el `accessToken` de la orden. Responde 200 con el número (`reference`) y el estado (`status`) de la orden. Repetir la solicitud responde lo mismo y no cambia nada.
 
 Al cancelar, la orden y la entrega quedan en `CANCELLED`, igual que la transacción que no se envió, y las unidades de cada talla dejan de estar reservadas. Se aplica todo o nada.

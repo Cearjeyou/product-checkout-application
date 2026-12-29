@@ -7,6 +7,9 @@ describe('CancelOrderUseCase', () => {
     const result = err(new OrderNotCancellableError());
     const orders = {
       findByIdempotencyKey: jest.fn(),
+      findByReference: jest.fn(),
+      findCustomer: jest.fn(),
+      findDelivery: jest.fn(),
       create: jest.fn(),
       cancel: jest.fn().mockResolvedValue(result),
       findExpired: jest.fn(),

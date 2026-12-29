@@ -3,6 +3,9 @@ import { ExpireOrdersUseCase } from './expire-orders.use-case';
 describe('ExpireOrdersUseCase', () => {
   const orders = {
     findByIdempotencyKey: jest.fn(),
+    findByReference: jest.fn(),
+    findCustomer: jest.fn(),
+    findDelivery: jest.fn(),
     create: jest.fn(),
     cancel: jest.fn(),
     findExpired: jest.fn(),

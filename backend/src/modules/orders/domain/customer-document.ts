@@ -15,6 +15,8 @@ const NUMBER_FORMAT: Record<DocumentType, RegExp> = {
   [DocumentType.Passport]: /^[A-Z0-9]{3,20}$/,
 };
 
+const MAX_VISIBLE_CHARACTERS = 4;
+
 const TAX_ID_WEIGHTS = [41, 37, 29, 23, 19, 17, 13, 7, 3];
 
 export class CustomerDocument {
@@ -52,6 +54,15 @@ export class CustomerDocument {
     }
 
     return ok(new CustomerDocument({ ...props, number }));
+  }
+
+  get maskedNumber(): string {
+    const visible = Math.min(
+      MAX_VISIBLE_CHARACTERS,
+      Math.floor(this.number.length / 2),
+    );
+
+    return this.number.slice(-visible).padStart(this.number.length, '*');
   }
 
   equals(other: CustomerDocument): boolean {

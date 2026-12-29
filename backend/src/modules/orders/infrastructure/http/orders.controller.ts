@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   Param,
   Post,
@@ -24,18 +25,22 @@ import { ErrorResponse } from '../../../../shared/infrastructure/http/error.resp
 import { valueOrThrow } from '../../../../shared/infrastructure/http/value-or-throw';
 import { CancelOrderUseCase } from '../../application/use-cases/cancel-order.use-case';
 import { CreateOrderUseCase } from '../../application/use-cases/create-order.use-case';
+import { GetOrderUseCase } from '../../application/use-cases/get-order.use-case';
+import type { Order } from '../../domain/order';
 import { CancellationResponse } from './cancellation.response';
 import { CreateOrderRequest } from './create-order.request';
 import { IdempotencyKey } from './idempotency-key.decorator';
 import { OrderAccessGuard } from './order-access.guard';
 import { OrderAccessToken } from './order-access-token';
-import { OrderResponse } from './order.response';
+import { OrderQuery } from './order-query.decorator';
+import { OrderDetailResponse, OrderResponse } from './order.response';
 
 @ApiTags('Órdenes')
 @Controller('orders')
 export class OrdersController {
   constructor(
     private readonly createOrder: CreateOrderUseCase,
+    private readonly getOrder: GetOrderUseCase,
     private readonly cancelOrder: CancelOrderUseCase,
     private readonly accessToken: OrderAccessToken,
   ) {}
@@ -130,19 +135,33 @@ export class OrdersController {
     );
 
     return {
-      reference: order.reference,
-      status: order.status,
-      subtotalInCents: order.subtotalInCents,
-      baseFeeInCents: order.baseFeeInCents,
-      deliveryFeeInCents: order.deliveryFeeInCents,
-      totalInCents: order.totalInCents,
-      currency: order.currency,
-      expiresAt: order.expiresAt,
+      ...toSummary(order),
       accessToken: this.accessToken.sign(order.reference),
-      transaction: {
-        reference: order.transaction.reference,
-        status: order.transaction.status,
-      },
+    };
+  }
+
+  @Get(':orderReference')
+  @OrderQuery()
+  @ApiOperation({
+    summary: 'Consulta una orden',
+    description:
+      'Devuelve su estado, sus tallas, sus montos y su última transacción. Los datos del cliente y de la entrega tienen su propia ruta.',
+  })
+  @ApiOkResponse({ description: 'La orden', type: OrderDetailResponse })
+  async find(
+    @Param('orderReference') orderReference: string,
+  ): Promise<OrderDetailResponse> {
+    const order = valueOrThrow(await this.getOrder.execute(orderReference));
+
+    return {
+      ...toSummary(order),
+      items: order.items.map((item) => ({
+        productName: item.productName,
+        size: item.size,
+        quantity: item.quantity,
+        unitPriceInCents: item.unitPriceInCents,
+        totalInCents: item.totalInCents,
+      })),
     };
   }
 
@@ -193,4 +212,21 @@ export class OrdersController {
 
     return { reference, status };
   }
+}
+
+function toSummary(order: Order): Omit<OrderResponse, 'accessToken'> {
+  return {
+    reference: order.reference,
+    status: order.status,
+    subtotalInCents: order.subtotalInCents,
+    baseFeeInCents: order.baseFeeInCents,
+    deliveryFeeInCents: order.deliveryFeeInCents,
+    totalInCents: order.totalInCents,
+    currency: order.currency,
+    expiresAt: order.expiresAt,
+    transaction: {
+      reference: order.transaction.reference,
+      status: order.transaction.status,
+    },
+  };
 }

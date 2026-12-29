@@ -85,6 +85,17 @@ describe('CustomerDocument', () => {
     ).toMatchObject({ message: 'Only a NIT has a verification digit' });
   });
 
+  it.each([
+    ['1020304050', '******4050'],
+    ['12345678', '****5678'],
+    ['123456', '***456'],
+    ['123', '**3'],
+  ])('masks the number %s as %s', (number, maskedNumber) => {
+    expect(new CustomerDocument({ type: 'CC', number }).maskedNumber).toBe(
+      maskedNumber,
+    );
+  });
+
   it('is equal to another document with the same type and number', () => {
     const document = new CustomerDocument({ type: 'CC', number: '1020304050' });
 

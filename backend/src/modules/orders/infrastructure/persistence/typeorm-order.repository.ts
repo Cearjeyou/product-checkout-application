@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { DataSource, type EntityManager, IsNull, Not } from 'typeorm';
 import { err, ok, type Result } from '../../../../shared/domain/result';
 import { violatesConstraint } from '../../../../shared/infrastructure/database/violates-constraint';
+import { CityEntity } from '../../../locations/infrastructure/persistence/city.entity';
+import { DepartmentEntity } from '../../../locations/infrastructure/persistence/department.entity';
 import { StockEntity } from '../../../products/infrastructure/persistence/stock.entity';
 import type {
   CancelOrderError,
@@ -9,11 +11,14 @@ import type {
   SaveOrderError,
 } from '../../application/ports/order.repository';
 import type { Customer } from '../../domain/customer';
+import { CustomerDocument } from '../../domain/customer-document';
 import { DeliveryStatus } from '../../domain/delivery-status';
 import { DuplicateOrderError } from '../../domain/errors/duplicate-order.error';
 import { IdempotencyKeyReusedError } from '../../domain/errors/idempotency-key-reused.error';
 import { InsufficientStockError } from '../../domain/errors/insufficient-stock.error';
 import type { Order } from '../../domain/order';
+import type { OrderCustomer } from '../../domain/order-customer';
+import type { OrderDelivery } from '../../domain/order-delivery';
 import type { OrderItem } from '../../domain/order-item';
 import { OrderReservation } from '../../domain/order-reservation';
 import { OrderStatus } from '../../domain/order-status';
@@ -47,21 +52,82 @@ export class TypeOrmOrderRepository implements OrderRepository {
       return undefined;
     }
 
-    const orderId = order.id;
-    const [customer, items, delivery, transaction] = await Promise.all([
+    const transaction = await manager.findOneByOrFail(TransactionEntity, {
+      orderId: order.id,
+      idempotencyKey,
+    });
+
+    return this.toOrder(order, transaction);
+  }
+
+  async findByReference(reference: string): Promise<Order | undefined> {
+    const { manager } = this.dataSource;
+    const order = await manager.findOneBy(OrderEntity, { reference });
+
+    if (!order) {
+      return undefined;
+    }
+
+    const lastTransaction = await manager.findOneOrFail(TransactionEntity, {
+      where: { orderId: order.id },
+      order: { id: 'DESC' },
+    });
+
+    return this.toOrder(order, lastTransaction);
+  }
+
+  async findCustomer(reference: string): Promise<OrderCustomer | undefined> {
+    const { manager } = this.dataSource;
+    const order = await manager.findOneBy(OrderEntity, { reference });
+
+    if (!order) {
+      return undefined;
+    }
+
+    const [{ documentType, documentNumber }, delivery] = await Promise.all([
       manager.findOneByOrFail(CustomerEntity, { id: order.customerId }),
-      manager.findBy(OrderItemEntity, { orderId }),
-      manager.findOneByOrFail(DeliveryEntity, { orderId }),
-      manager.findOneByOrFail(TransactionEntity, { orderId, idempotencyKey }),
+      manager.findOneByOrFail(DeliveryEntity, { orderId: order.id }),
     ]);
 
-    return OrderMapper.toDomain({
-      order,
-      customer,
-      items,
-      delivery,
-      transaction,
+    return {
+      document: new CustomerDocument({
+        type: documentType,
+        number: documentNumber,
+      }),
+      name: delivery.recipientName,
+      email: order.customerEmail,
+      phone: delivery.recipientPhone,
+    };
+  }
+
+  async findDelivery(reference: string): Promise<OrderDelivery | undefined> {
+    const { manager } = this.dataSource;
+    const order = await manager.findOneBy(OrderEntity, { reference });
+
+    if (!order) {
+      return undefined;
+    }
+
+    const delivery = await manager.findOneByOrFail(DeliveryEntity, {
+      orderId: order.id,
     });
+    const city = await manager.findOneByOrFail(CityEntity, {
+      id: delivery.cityId,
+    });
+    const department = await manager.findOneByOrFail(DepartmentEntity, {
+      id: city.departmentId,
+    });
+
+    return {
+      status: delivery.status,
+      recipientName: delivery.recipientName,
+      recipientPhone: delivery.recipientPhone,
+      department: department.name,
+      city: city.name,
+      addressLine: delivery.addressLine,
+      additionalDetails: delivery.additionalDetails ?? undefined,
+      assignedAt: delivery.assignedAt ?? undefined,
+    };
   }
 
   async create(order: Order): Promise<Result<Order, SaveOrderError>> {
@@ -138,6 +204,29 @@ export class TypeOrmOrderRepository implements OrderRepository {
       if (expired !== reservation) {
         await this.release(manager, orderId, expired, now);
       }
+    });
+  }
+
+  private async toOrder(
+    order: OrderEntity,
+    transaction: TransactionEntity,
+  ): Promise<Order> {
+    const { manager } = this.dataSource;
+    const [customer, items, delivery] = await Promise.all([
+      manager.findOneByOrFail(CustomerEntity, { id: order.customerId }),
+      manager.find(OrderItemEntity, {
+        where: { orderId: order.id },
+        order: { id: 'ASC' },
+      }),
+      manager.findOneByOrFail(DeliveryEntity, { orderId: order.id }),
+    ]);
+
+    return OrderMapper.toDomain({
+      order,
+      customer,
+      items,
+      delivery,
+      transaction,
     });
   }
 
