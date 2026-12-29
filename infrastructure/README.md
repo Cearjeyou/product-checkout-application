@@ -13,7 +13,7 @@ La tienda, su API y su base de datos se despliegan en AWS, en la región `us-eas
 | [permissions.tf](permissions.tf) | Roles de IAM de las tareas y de ECS |
 | [api.tf](api.tf) | La API en Amazon ECS Express Mode, con su balanceador, su certificado y su URL |
 | [migrations.tf](migrations.tf) | Tarea de ECS que aplica las migraciones y los datos iniciales con Flyway |
-| [site.tf](site.tf) | Bucket privado con la web y la distribución de CloudFront que la sirve junto con la API |
+| [site.tf](site.tf) | Bucket privado con la web, la distribución de CloudFront que la sirve junto con la API y sus cabeceras de seguridad |
 | [app-routes.js](app-routes.js) | Función de CloudFront que entrega `index.html` en las rutas de la app |
 | [outputs.tf](outputs.tf) | URL de la tienda y de la API, y datos que usan los comandos de esta página |
 
