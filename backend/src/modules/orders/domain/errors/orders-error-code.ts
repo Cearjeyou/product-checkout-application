@@ -1,0 +1,12 @@
+export const OrderErrorCode = {
+  InvalidDocument: 'ORDER.INVALID_DOCUMENT',
+  InvalidCustomerName: 'ORDER.INVALID_CUSTOMER_NAME',
+  VariantNotFound: 'ORDER.VARIANT_NOT_FOUND',
+  CityNotFound: 'ORDER.CITY_NOT_FOUND',
+  InsufficientStock: 'ORDER.INSUFFICIENT_STOCK',
+  Duplicate: 'ORDER.DUPLICATE',
+  IdempotencyKeyReused: 'ORDER.IDEMPOTENCY_KEY_REUSED',
+} as const;
+
+export type OrderErrorCode =
+  (typeof OrderErrorCode)[keyof typeof OrderErrorCode];

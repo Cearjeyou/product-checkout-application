@@ -35,6 +35,16 @@ class InsufficientStockError extends DomainError {
   }
 }
 
+class InvalidDocumentError extends DomainError {
+  readonly code = 'ORDER.INVALID_DOCUMENT';
+  readonly kind = DomainErrorKind.Invalid;
+}
+
+class IdempotencyKeyReusedError extends DomainError {
+  readonly code = 'ORDER.IDEMPOTENCY_KEY_REUSED';
+  readonly kind = DomainErrorKind.Unprocessable;
+}
+
 const STOCK = new Map([['lamp', 2]]);
 
 function findStock(
@@ -73,6 +83,16 @@ class ReservationsController {
       .toPromise();
 
     return valueOrThrow(result);
+  }
+
+  @Get('invalid')
+  invalid() {
+    return valueOrThrow(err(new InvalidDocumentError('Document not valid')));
+  }
+
+  @Get('unprocessable')
+  unprocessable() {
+    return valueOrThrow(err(new IdempotencyKeyReusedError('Key reused')));
   }
 
   @Get('broken')
@@ -143,6 +163,32 @@ describe('GlobalExceptionFilter', () => {
         error: 'Not Found',
         statusCode: 404,
         errorCode: 'PRODUCT.NOT_FOUND',
+      });
+    });
+
+    it('answers 400 with the error code for an error of kind invalid', async () => {
+      const response = await request(app.getHttpServer())
+        .get('/reservations/invalid')
+        .expect(400);
+
+      expect(response.body).toEqual({
+        message: 'Document not valid',
+        error: 'Bad Request',
+        statusCode: 400,
+        errorCode: 'ORDER.INVALID_DOCUMENT',
+      });
+    });
+
+    it('answers 422 with the error code for an error of kind unprocessable', async () => {
+      const response = await request(app.getHttpServer())
+        .get('/reservations/unprocessable')
+        .expect(422);
+
+      expect(response.body).toEqual({
+        message: 'Key reused',
+        error: 'Unprocessable Entity',
+        statusCode: 422,
+        errorCode: 'ORDER.IDEMPOTENCY_KEY_REUSED',
       });
     });
 
