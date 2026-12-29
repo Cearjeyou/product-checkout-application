@@ -1,3 +1,4 @@
+import PayWithCardButton from '@/features/payment/PayWithCardButton.tsx';
 import Button from '@/shared/components/Button.tsx';
 import ProductListLink from '@/shared/components/ProductListLink.tsx';
 import { formatPrice } from '@/shared/formatPrice.ts';
@@ -56,9 +57,7 @@ function CartContent({ lines }: { lines: CartLine[] }) {
           <span>Subtotal</span>
           <span>{formatPrice(calculateSubtotal(lines), currency)}</span>
         </p>
-        <Button disabled={!canPay} lang="en">
-          Pay with credit card
-        </Button>
+        <PayWithCardButton disabled={!canPay} />
       </section>
     </div>
   );

@@ -5,6 +5,7 @@ import { RouterProvider } from 'react-router/dom';
 import { createQueryClient } from '@/app/queryClient.ts';
 import { routes } from '@/app/routes.tsx';
 import { createStore } from '@/app/store.ts';
+import CardProvider from '@/features/payment/CardProvider.tsx';
 
 const store = createStore();
 const queryClient = createQueryClient();
@@ -14,7 +15,9 @@ function App() {
   return (
     <Provider store={store}>
       <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
+        <CardProvider>
+          <RouterProvider router={router} />
+        </CardProvider>
       </QueryClientProvider>
     </Provider>
   );
