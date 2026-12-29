@@ -12,7 +12,7 @@ import Modal from '@/shared/components/Modal.tsx';
 import CardForm from './CardForm.tsx';
 import { useCard } from './cardContext.ts';
 import type { Card } from './cardSchema.ts';
-import { EDIT_PAYMENT_STATE } from './editPaymentState.ts';
+import { EDIT_PAYMENT_STATE, RETRY_PAYMENT_STATE } from './editPaymentState.ts';
 
 type Step = 'card' | 'delivery';
 
@@ -31,9 +31,9 @@ function PayWithCardButton({ disabled }: PayWithCardButtonProps) {
   const location = useLocation();
   const { card, saveCard } = useCard();
   const savedDelivery = useAppSelector(selectDelivery);
-  const isEditing =
-    location.state === EDIT_PAYMENT_STATE && !disabled && card !== undefined;
-  const [isOpen, setIsOpen] = useState(isEditing);
+  const isEditing = location.state === EDIT_PAYMENT_STATE && card !== undefined;
+  const isRetrying = location.state === RETRY_PAYMENT_STATE;
+  const [isOpen, setIsOpen] = useState(!disabled && (isEditing || isRetrying));
   const [step, setStep] = useState<Step>(isEditing ? 'delivery' : 'card');
   const [draft, setDraft] = useState<Delivery | null>(savedDelivery);
   const { title, position } = steps[step];

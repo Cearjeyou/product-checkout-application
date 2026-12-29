@@ -1,4 +1,5 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
+import { purchaseCompleted } from '@/features/payment/purchaseSlice.ts';
 import type { Delivery } from './deliverySchema.ts';
 
 export type DeliveryState = Delivery | null;
@@ -8,6 +9,9 @@ const deliverySlice = createSlice({
   initialState: null as DeliveryState,
   reducers: {
     deliverySaved: (_state, { payload }: PayloadAction<Delivery>) => payload,
+  },
+  extraReducers: (builder) => {
+    builder.addCase(purchaseCompleted, () => null);
   },
   selectors: {
     selectDelivery: (state) => state,

@@ -4,6 +4,7 @@ import type { Card } from './cardSchema.ts';
 interface CardContextValue {
   card?: Card;
   saveCard: (card: Card) => void;
+  clearCard: () => void;
 }
 
 export const CardContext = createContext<CardContextValue | null>(null);

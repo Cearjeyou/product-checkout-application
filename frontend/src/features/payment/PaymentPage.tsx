@@ -1,10 +1,16 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { Navigate } from 'react-router';
-import { useAppSelector } from '@/app/hooks.ts';
+import { useAppDispatch, useAppSelector } from '@/app/hooks.ts';
 import Button from '@/shared/components/Button.tsx';
-import ProductListLink from '@/shared/components/ProductListLink.tsx';
+import { useCard } from './cardContext.ts';
 import { paymentQuery } from './paymentQueries.ts';
-import { selectPurchase, type PlacedOrder } from './purchaseSlice.ts';
+import PaymentResult from './PaymentResult.tsx';
+import {
+  purchaseCompleted,
+  selectPurchase,
+  type PlacedOrder,
+} from './purchaseSlice.ts';
 
 function PaymentPage() {
   const order = useAppSelector(selectPurchase)?.order;
@@ -14,10 +20,12 @@ function PaymentPage() {
   }
 
   return (
-    <div className="page-container grid gap-8 py-8 md:py-12">
+    <div className="page-container py-8 md:py-12">
       <title>Pago | Shoes Star</title>
-      <h1 className="font-display text-title uppercase">Tu pago</h1>
-      <PaymentStatus order={order} />
+      <div className="mx-auto grid max-w-2xl gap-8">
+        <h1 className="font-display text-title uppercase">Tu pago</h1>
+        <PaymentStatus order={order} />
+      </div>
     </div>
   );
 }
@@ -28,6 +36,19 @@ function PaymentStatus({ order }: { order: PlacedOrder }) {
     isLoadingError,
     refetch,
   } = useQuery(paymentQuery(order));
+
+  const isApproved = payment?.status === 'APPROVED';
+  const dispatch = useAppDispatch();
+  const queryClient = useQueryClient();
+  const { clearCard } = useCard();
+
+  useEffect(() => {
+    if (isApproved) {
+      dispatch(purchaseCompleted());
+      clearCard();
+      queryClient.removeQueries({ queryKey: ['products'] });
+    }
+  }, [isApproved, dispatch, clearCard, queryClient]);
 
   if (isLoadingError) {
     return (
@@ -50,16 +71,7 @@ function PaymentStatus({ order }: { order: PlacedOrder }) {
     );
   }
 
-  return (
-    <div role="status" className="grid justify-items-start gap-4">
-      <p className="font-display text-heading">
-        {payment.status === 'APPROVED'
-          ? 'Tu pago fue aprobado.'
-          : 'Tu pago no fue aprobado.'}
-      </p>
-      <ProductListLink />
-    </div>
-  );
+  return <PaymentResult payment={payment} order={order} />;
 }
 
 export default PaymentPage;

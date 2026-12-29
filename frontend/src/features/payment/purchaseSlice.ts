@@ -10,11 +10,14 @@ const placedOrderSchema = z.object({
 export const purchaseSchema = z.object({
   idempotencyKey: z.uuid(),
   request: z.string(),
+  items: z.array(z.object({ variantId: z.string(), quantity: z.number() })),
   order: placedOrderSchema.nullable(),
+  isPaid: z.boolean(),
 });
 
 export type PlacedOrder = z.infer<typeof placedOrderSchema>;
-export type PurchaseState = z.infer<typeof purchaseSchema> | null;
+type Purchase = z.infer<typeof purchaseSchema>;
+export type PurchaseState = Purchase | null;
 
 const purchaseSlice = createSlice({
   name: 'purchase',
@@ -22,19 +25,41 @@ const purchaseSlice = createSlice({
   reducers: {
     purchaseStarted: (
       _state,
-      { payload }: PayloadAction<{ idempotencyKey: string; request: string }>,
-    ) => ({ ...payload, order: null }),
+      { payload }: PayloadAction<Omit<Purchase, 'order' | 'isPaid'>>,
+    ) => ({ ...payload, order: null, isPaid: false }),
     orderPlaced(state, { payload }: PayloadAction<PlacedOrder>) {
       if (state) {
         state.order = payload;
       }
     },
+    purchaseCompleted(state) {
+      if (state) {
+        state.isPaid = true;
+      }
+    },
+    purchaseCleared: () => null,
   },
   selectors: {
     selectPurchase: (state) => state,
   },
 });
 
-export const { purchaseStarted, orderPlaced } = purchaseSlice.actions;
+export const {
+  purchaseStarted,
+  orderPlaced,
+  purchaseCompleted,
+  purchaseCleared,
+} = purchaseSlice.actions;
 export const { selectPurchase } = purchaseSlice.selectors;
+
+export function findReservedUnits(purchase: PurchaseState, variantId: string) {
+  if (!purchase?.order || purchase.isPaid) {
+    return 0;
+  }
+
+  return (
+    purchase.items.find((item) => item.variantId === variantId)?.quantity ?? 0
+  );
+}
+
 export default purchaseSlice.reducer;

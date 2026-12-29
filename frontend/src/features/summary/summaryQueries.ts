@@ -2,8 +2,7 @@ import { queryOptions } from '@tanstack/react-query';
 import type { CartItem } from '@/features/cart/cartSlice.ts';
 import { postToApi } from '@/shared/api/apiClient.ts';
 
-export interface QuoteItem {
-  variantId: string;
+export interface BreakdownItem {
   productName: string;
   size: string;
   quantity: number;
@@ -11,8 +10,8 @@ export interface QuoteItem {
   totalInCents: number;
 }
 
-export interface Quote {
-  items: QuoteItem[];
+export interface Breakdown {
+  items: BreakdownItem[];
   subtotalInCents: number;
   baseFeeInCents: number;
   deliveryFeeInCents: number;
@@ -29,6 +28,6 @@ export function quoteQuery(cartItems: CartItem[], cityId: string) {
   return queryOptions({
     queryKey: ['quotes', cityId, items],
     queryFn: ({ signal }) =>
-      postToApi<Quote>('/quotes', { items, cityId }, { signal }),
+      postToApi<Breakdown>('/quotes', { items, cityId }, { signal }),
   });
 }

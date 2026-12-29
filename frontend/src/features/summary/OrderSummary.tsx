@@ -10,7 +10,7 @@ import { formatPrice } from '@/shared/formatPrice.ts';
 import InlineAlert from './InlineAlert.tsx';
 import PaymentConfirmation from './PaymentConfirmation.tsx';
 import PaymentDetails from './PaymentDetails.tsx';
-import QuoteBreakdown from './QuoteBreakdown.tsx';
+import AmountsBreakdown from './AmountsBreakdown.tsx';
 import { quoteQuery } from './summaryQueries.ts';
 
 interface OrderSummaryProps {
@@ -60,7 +60,7 @@ function OrderSummary({ items, delivery, card }: OrderSummaryProps) {
       )}
       {!hasPurchaseChanged && quote && (
         <div className="grid gap-6">
-          <QuoteBreakdown quote={quote} />
+          <AmountsBreakdown breakdown={quote} />
           <PaymentConfirmation
             total={formatPrice(quote.totalInCents, quote.currency)}
             card={card}

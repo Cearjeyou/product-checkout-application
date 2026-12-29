@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { CardContext } from './cardContext.ts';
 import type { Card } from './cardSchema.ts';
 
@@ -8,7 +8,11 @@ interface CardProviderProps {
 
 function CardProvider({ children }: CardProviderProps) {
   const [card, setCard] = useState<Card>();
-  const value = useMemo(() => ({ card, saveCard: setCard }), [card]);
+  const clearCard = useCallback(() => setCard(undefined), []);
+  const value = useMemo(
+    () => ({ card, saveCard: setCard, clearCard }),
+    [card, clearCard],
+  );
 
   return <CardContext value={value}>{children}</CardContext>;
 }
