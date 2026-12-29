@@ -100,6 +100,8 @@ La lista acepta `limit`, de 1 a 100 y 20 por defecto, y `offset`, desde 0. Respo
 
 Las unidades disponibles de una talla son las que hay en inventario menos las reservadas por órdenes pendientes.
 
+La `url` de una imagen une `PRODUCT_IMAGES_BASE_URL` con la clave que guarda la base de datos, como `products/<uuid>.webp`. Los archivos están en un bucket privado de Amazon S3 y los sirve Amazon CloudFront: esa variable lleva el dominio de la distribución.
+
 ## Órdenes
 
 `POST /api/v1/orders` crea una orden con sus tallas, su cliente y su entrega, reserva las unidades y crea la transacción con la que se paga, en estado `PENDING`. Responde 201 con el número de la orden y el de la transacción, los montos, la hora límite para pagar y el token de acceso de la orden (`accessToken`).
