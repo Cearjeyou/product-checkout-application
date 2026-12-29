@@ -46,6 +46,7 @@ cp .env.example .env
 | `ORDER_EXPIRATION_MINUTES`         | Sí          |                   | Minutos que una orden sin pagar conserva reservadas sus unidades                     |
 | `ORDER_ACCESS_TOKEN_SECRET`        | Sí          |                   | Secreto con el que se firma el token de acceso de cada orden, de 32 caracteres o más |
 | `PAYMENT_GATEWAY_BASE_URL`         | Sí          |                   | URL base de la API de la pasarela de pago, en su ambiente de sandbox. Solo HTTPS     |
+| `PAYMENT_GATEWAY_PUBLIC_KEY`       | Sí          |                   | Llave pública con la que la API consulta los contratos de la pasarela                |
 | `PAYMENT_GATEWAY_PRIVATE_KEY`      | Sí          |                   | Llave privada con la que la API envía los pagos                                      |
 | `PAYMENT_GATEWAY_INTEGRITY_SECRET` | Sí          |                   | Secreto con el que se firman la referencia y el monto de cada pago                   |
 
@@ -102,6 +103,17 @@ Las unidades disponibles de una talla son las que hay en inventario menos las re
 
 La `url` de una imagen une `PRODUCT_IMAGES_BASE_URL` con la clave que guarda la base de datos, como `products/<uuid>.webp`. Los archivos están en un bucket privado de Amazon S3 y los sirve Amazon CloudFront: esa variable lleva el dominio de la distribución.
 
+## Cotizaciones
+
+`POST /api/v1/quotes` calcula el total de una compra antes de crear la orden. Recibe las tallas (`items`, con `variantId` y `quantity`) y la ciudad (`cityId`), con los mismos límites que una orden. Responde 200 con cada talla, el subtotal, la tarifa base, la tarifa de envío de la zona de la ciudad, el total y la moneda.
+
+No guarda nada, no reserva unidades y no comprueba que alcancen. La orden calcula sus montos con las mismas reglas.
+
+| Respuesta | Cuándo                                                                                                                    |
+| --------- | ------------------------------------------------------------------------------------------------------------------------- |
+| 400       | Los datos no son válidos                                                                                                  |
+| 404       | Una talla no existe o su producto no se vende (`ORDER.VARIANT_NOT_FOUND`), o la ciudad no existe (`ORDER.CITY_NOT_FOUND`) |
+
 ## Órdenes
 
 `POST /api/v1/orders` crea una orden con sus tallas, su cliente y su entrega, reserva las unidades y crea la transacción con la que se paga, en estado `PENDING`. Responde 201 con el número de la orden y el de la transacción, los montos, la hora límite para pagar y el token de acceso de la orden (`accessToken`).
@@ -144,6 +156,8 @@ Una tarea busca cada minuto las órdenes pendientes que superaron su hora límit
 Swagger documenta las rutas en `/api/docs`.
 
 ## Pagos
+
+`GET /api/v1/payment-contracts` devuelve los dos contratos de la pasarela que el comprador acepta antes de pagar: los términos (`terms`) y el tratamiento de datos (`personalData`), cada uno con la dirección del documento (`url`) y el token que se envía con el pago (`token`). Responde 503, con el código `PAYMENT.CONTRACTS_UNAVAILABLE`, si la pasarela no los entrega.
 
 | Ruta                                                                             | Qué hace                                                                                       |
 | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
