@@ -7,4 +7,7 @@ export class DepartmentEntity {
 
   @Column({ type: 'text' })
   name: string;
+
+  @Column({ name: 'shipping_zone_id', type: 'uuid' })
+  shippingZoneId: string;
 }

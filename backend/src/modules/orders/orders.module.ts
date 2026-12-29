@@ -1,0 +1,87 @@
+import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import type { Env } from '../../config/env.schema';
+import { CityEntity } from '../locations/infrastructure/persistence/city.entity';
+import { DepartmentEntity } from '../locations/infrastructure/persistence/department.entity';
+import { ProductVariantEntity } from '../products/infrastructure/persistence/product-variant.entity';
+import { StockEntity } from '../products/infrastructure/persistence/stock.entity';
+import {
+  FEE_REPOSITORY,
+  type FeeRepository,
+} from './application/ports/fee.repository';
+import {
+  ORDER_REPOSITORY,
+  type OrderRepository,
+} from './application/ports/order.repository';
+import {
+  REFERENCE_GENERATOR,
+  type ReferenceGenerator,
+} from './application/ports/reference.generator';
+import {
+  VARIANT_REPOSITORY,
+  type VariantRepository,
+} from './application/ports/variant.repository';
+import { CreateOrderUseCase } from './application/use-cases/create-order.use-case';
+import { OrdersController } from './infrastructure/http/orders.controller';
+import { BaseFeeEntity } from './infrastructure/persistence/base-fee.entity';
+import { CustomerEntity } from './infrastructure/persistence/customer.entity';
+import { DeliveryFeeEntity } from './infrastructure/persistence/delivery-fee.entity';
+import { DeliveryEntity } from './infrastructure/persistence/delivery.entity';
+import { OrderItemEntity } from './infrastructure/persistence/order-item.entity';
+import { OrderEntity } from './infrastructure/persistence/order.entity';
+import { TransactionEntity } from './infrastructure/persistence/transaction.entity';
+import { TypeOrmFeeRepository } from './infrastructure/persistence/typeorm-fee.repository';
+import { TypeOrmOrderRepository } from './infrastructure/persistence/typeorm-order.repository';
+import { TypeOrmVariantRepository } from './infrastructure/persistence/typeorm-variant.repository';
+import { RandomReferenceGenerator } from './infrastructure/random-reference.generator';
+
+@Module({
+  imports: [
+    TypeOrmModule.forFeature([
+      CustomerEntity,
+      OrderEntity,
+      OrderItemEntity,
+      TransactionEntity,
+      DeliveryEntity,
+      BaseFeeEntity,
+      DeliveryFeeEntity,
+      CityEntity,
+      DepartmentEntity,
+      ProductVariantEntity,
+      StockEntity,
+    ]),
+  ],
+  controllers: [OrdersController],
+  providers: [
+    { provide: ORDER_REPOSITORY, useClass: TypeOrmOrderRepository },
+    { provide: VARIANT_REPOSITORY, useClass: TypeOrmVariantRepository },
+    { provide: FEE_REPOSITORY, useClass: TypeOrmFeeRepository },
+    { provide: REFERENCE_GENERATOR, useClass: RandomReferenceGenerator },
+    {
+      provide: CreateOrderUseCase,
+      useFactory: (
+        orders: OrderRepository,
+        variants: VariantRepository,
+        fees: FeeRepository,
+        references: ReferenceGenerator,
+        config: ConfigService<Env, true>,
+      ) =>
+        new CreateOrderUseCase(
+          orders,
+          variants,
+          fees,
+          references,
+          config.get('ORDER_EXPIRATION_MINUTES', { infer: true }),
+        ),
+      inject: [
+        ORDER_REPOSITORY,
+        VARIANT_REPOSITORY,
+        FEE_REPOSITORY,
+        REFERENCE_GENERATOR,
+        ConfigService,
+      ],
+    },
+  ],
+})
+export class OrdersModule {}

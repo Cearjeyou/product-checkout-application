@@ -1,0 +1,179 @@
+import { Injectable } from '@nestjs/common';
+import { DataSource, type EntityManager, QueryFailedError } from 'typeorm';
+import { err, ok, type Result } from '../../../../shared/domain/result';
+import { StockEntity } from '../../../products/infrastructure/persistence/stock.entity';
+import type { OrderRepository } from '../../application/ports/order.repository';
+import type { Customer } from '../../domain/customer';
+import { DuplicateOrderError } from '../../domain/errors/duplicate-order.error';
+import { InsufficientStockError } from '../../domain/errors/insufficient-stock.error';
+import type { Order } from '../../domain/order';
+import type { OrderItem } from '../../domain/order-item';
+import { CustomerEntity } from './customer.entity';
+import { DeliveryEntity } from './delivery.entity';
+import { OrderItemEntity } from './order-item.entity';
+import { OrderEntity } from './order.entity';
+import { OrderMapper } from './order.mapper';
+import { TransactionEntity } from './transaction.entity';
+
+const IDEMPOTENCY_KEY_CONSTRAINT = 'uq_orders_idempotency_key';
+
+@Injectable()
+export class TypeOrmOrderRepository implements OrderRepository {
+  constructor(private readonly dataSource: DataSource) {}
+
+  async findByIdempotencyKey(
+    idempotencyKey: string,
+  ): Promise<Order | undefined> {
+    const { manager } = this.dataSource;
+    const order = await manager.findOneBy(OrderEntity, { idempotencyKey });
+
+    if (!order) {
+      return undefined;
+    }
+
+    const orderId = order.id;
+    const [customer, items, delivery, transaction] = await Promise.all([
+      manager.findOneByOrFail(CustomerEntity, { id: order.customerId }),
+      manager.findBy(OrderItemEntity, { orderId }),
+      manager.findOneByOrFail(DeliveryEntity, { orderId }),
+      manager.findOneByOrFail(TransactionEntity, { orderId, idempotencyKey }),
+    ]);
+
+    return OrderMapper.toDomain({
+      order,
+      customer,
+      items,
+      delivery,
+      transaction,
+    });
+  }
+
+  async create(
+    order: Order,
+  ): Promise<Result<Order, InsufficientStockError | DuplicateOrderError>> {
+    try {
+      await this.dataSource.transaction(async (manager) => {
+        await this.insert(manager, order);
+        await this.reserveUnits(manager, order.items);
+      });
+
+      return ok(order);
+    } catch (error) {
+      if (error instanceof InsufficientStockError) {
+        return err(error);
+      }
+
+      if (isDuplicateOrder(error)) {
+        return err(new DuplicateOrderError());
+      }
+
+      throw error;
+    }
+  }
+
+  private async insert(manager: EntityManager, order: Order): Promise<void> {
+    const customerId = await this.saveCustomer(manager, order.customer);
+    const { identifiers } = await manager.insert(OrderEntity, {
+      reference: order.reference,
+      idempotencyKey: order.idempotencyKey,
+      customerId,
+      customerEmail: order.customer.email,
+      status: order.status,
+      termsAcceptedAt: order.termsAcceptedAt,
+      subtotalInCents: order.subtotalInCents,
+      baseFeeInCents: order.baseFeeInCents,
+      deliveryFeeInCents: order.deliveryFeeInCents,
+      totalInCents: order.totalInCents,
+      currency: order.currency,
+      expiresAt: order.expiresAt,
+    });
+    const orderId: string = identifiers[0].id;
+
+    await manager.insert(
+      OrderItemEntity,
+      order.items.map((item) => ({
+        orderId,
+        variantId: item.variantId,
+        productName: item.productName,
+        sku: item.sku,
+        size: item.size,
+        quantity: item.quantity,
+        unitPriceInCents: item.unitPriceInCents,
+      })),
+    );
+    await manager.insert(DeliveryEntity, {
+      orderId,
+      cityId: order.delivery.cityId,
+      recipientName: order.delivery.recipientName,
+      recipientPhone: order.delivery.recipientPhone,
+      addressLine: order.delivery.addressLine,
+      additionalDetails: order.delivery.additionalDetails,
+      status: order.delivery.status,
+    });
+    await manager.insert(TransactionEntity, {
+      orderId,
+      reference: order.transaction.reference,
+      idempotencyKey: order.idempotencyKey,
+      status: order.transaction.status,
+      amountInCents: order.transaction.amountInCents,
+      currency: order.currency,
+    });
+  }
+
+  private async saveCustomer(
+    manager: EntityManager,
+    customer: Customer,
+  ): Promise<string> {
+    const { identifiers } = await manager.upsert(
+      CustomerEntity,
+      {
+        documentType: customer.document.type,
+        documentNumber: customer.document.number,
+        verificationDigit: customer.document.verificationDigit ?? null,
+        firstName: customer.firstName ?? null,
+        lastName: customer.lastName ?? null,
+        businessName: customer.businessName ?? null,
+        email: customer.email,
+        phone: customer.phone,
+        updatedAt: () => 'now()',
+      },
+      { conflictPaths: ['documentType', 'documentNumber'] },
+    );
+
+    return identifiers[0].id;
+  }
+
+  private async reserveUnits(
+    manager: EntityManager,
+    items: readonly OrderItem[],
+  ): Promise<void> {
+    const sortedItems = [...items].sort((a, b) =>
+      a.variantId < b.variantId ? -1 : 1,
+    );
+
+    for (const { variantId, quantity, productName, size } of sortedItems) {
+      const { affected } = await manager
+        .createQueryBuilder()
+        .update(StockEntity)
+        .set({
+          reservedQuantity: () => 'reserved_quantity + :quantity',
+          updatedAt: () => 'now()',
+        })
+        .where('product_variant_id = :variantId', { variantId })
+        .andWhere('quantity - reserved_quantity >= :quantity', { quantity })
+        .execute();
+
+      if (affected !== 1) {
+        throw new InsufficientStockError(productName, size);
+      }
+    }
+  }
+}
+
+function isDuplicateOrder(error: unknown): boolean {
+  return (
+    error instanceof QueryFailedError &&
+    (error.driverError as { constraint?: string }).constraint ===
+      IDEMPOTENCY_KEY_CONSTRAINT
+  );
+}
