@@ -2,15 +2,16 @@ import { ConfigModule, type ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { envSchema, type Env } from './config/env.schema';
 
-const database = {
+const environment = {
   DB_HOST: 'localhost',
   DB_PORT: '5432',
   DB_NAME: 'shop',
   DB_USER: 'api',
   DB_PASSWORD: 'example',
+  PRODUCT_IMAGES_BASE_URL: 'https://images.example.com',
 };
 
-const databaseVariables = Object.keys(database);
+const requiredVariables = Object.keys(environment);
 
 const dataSourceWithoutConnection = {
   options: {},
@@ -20,7 +21,7 @@ const dataSourceWithoutConnection = {
 
 function without(name: string) {
   return Object.fromEntries(
-    Object.entries(database).filter(([key]) => key !== name),
+    Object.entries(environment).filter(([key]) => key !== name),
   );
 }
 
@@ -66,13 +67,13 @@ describe('configuration at startup', () => {
 
   describe('AppModule', () => {
     it('serves the validated variables', async () => {
-      jest.replaceProperty(process, 'env', { ...database, PORT: '4321' });
+      jest.replaceProperty(process, 'env', { ...environment, PORT: '4321' });
 
       await expect(readPortFromAppModule()).resolves.toBe(4321);
     });
 
     it('does not start when a variable is not valid', async () => {
-      jest.replaceProperty(process, 'env', { ...database, PORT: 'abc' });
+      jest.replaceProperty(process, 'env', { ...environment, PORT: 'abc' });
 
       await expect(readPortFromAppModule()).rejects.toThrow(
         'Config validation error: PORT',
@@ -80,20 +81,20 @@ describe('configuration at startup', () => {
     });
 
     it('does not show the rejected value in the error', async () => {
-      jest.replaceProperty(process, 'env', { ...database, PORT: 'abc' });
+      jest.replaceProperty(process, 'env', { ...environment, PORT: 'abc' });
 
       await expect(readPortFromAppModule()).rejects.not.toThrow('abc');
     });
   });
 
   describe('required variables', () => {
-    it('starts when the database variables are set', async () => {
-      jest.replaceProperty(process, 'env', database);
+    it('starts when the required variables are set', async () => {
+      jest.replaceProperty(process, 'env', environment);
 
       await expect(compileWithoutEnvFile()).resolves.toBeDefined();
     });
 
-    it.each(databaseVariables)(
+    it.each(requiredVariables)(
       'does not start when %s is missing',
       async (name) => {
         jest.replaceProperty(process, 'env', without(name));

@@ -9,6 +9,7 @@ const env: Env = {
   DB_NAME: 'shop',
   DB_USER: 'api',
   DB_PASSWORD: 'example',
+  PRODUCT_IMAGES_BASE_URL: 'https://images.example.com',
 };
 
 const config = {
