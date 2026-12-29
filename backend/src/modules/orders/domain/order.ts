@@ -1,16 +1,16 @@
-import { err, ok, type Result } from '../../../shared/domain/result';
+import type { Result } from '../../../shared/domain/result';
 import type { Customer } from './customer';
 import type { Delivery } from './delivery';
-import { VariantNotFoundError } from './errors/variant-not-found.error';
+import type { VariantNotFoundError } from './errors/variant-not-found.error';
 import type { OrderFees } from './order-fees';
-import { OrderItem } from './order-item';
+import type { OrderItem } from './order-item';
 import { OrderStatus } from './order-status';
 import type { PaymentTransaction } from './payment-transaction';
 import type { Purchase, PurchaseLine } from './purchase';
+import { Quote } from './quote';
 import type { SellableVariant } from './sellable-variant';
 import { TransactionStatus } from './transaction-status';
 
-const CURRENCY = 'COP';
 const MILLISECONDS_PER_MINUTE = 60_000;
 
 export interface OrderProps {
@@ -76,38 +76,32 @@ export class Order {
   static place(placement: OrderPlacement): Result<Order, VariantNotFoundError> {
     const { purchase, variants, fees, placedAt } = placement;
 
-    return toItems(purchase.lines, variants).map((items) => {
-      const subtotalInCents = items.reduce(
-        (total, item) => total + item.totalInCents,
-        0,
-      );
-      const totalInCents =
-        subtotalInCents + fees.baseFeeInCents + fees.deliveryFeeInCents;
-
-      return new Order({
-        reference: placement.reference,
-        idempotencyKey: purchase.idempotencyKey,
-        status: OrderStatus.Pending,
-        customer: purchase.customer,
-        delivery: purchase.delivery,
-        items,
-        subtotalInCents,
-        baseFeeInCents: fees.baseFeeInCents,
-        deliveryFeeInCents: fees.deliveryFeeInCents,
-        totalInCents,
-        currency: CURRENCY,
-        termsAcceptedAt: placedAt,
-        expiresAt: new Date(
-          placedAt.getTime() +
-            placement.expirationMinutes * MILLISECONDS_PER_MINUTE,
-        ),
-        transaction: {
-          reference: placement.transactionReference,
-          status: TransactionStatus.Pending,
-          amountInCents: totalInCents,
-        },
-      });
-    });
+    return Quote.of({ lines: purchase.lines, variants, fees }).map(
+      (quote) =>
+        new Order({
+          reference: placement.reference,
+          idempotencyKey: purchase.idempotencyKey,
+          status: OrderStatus.Pending,
+          customer: purchase.customer,
+          delivery: purchase.delivery,
+          items: quote.items,
+          subtotalInCents: quote.subtotalInCents,
+          baseFeeInCents: quote.baseFeeInCents,
+          deliveryFeeInCents: quote.deliveryFeeInCents,
+          totalInCents: quote.totalInCents,
+          currency: quote.currency,
+          termsAcceptedAt: placedAt,
+          expiresAt: new Date(
+            placedAt.getTime() +
+              placement.expirationMinutes * MILLISECONDS_PER_MINUTE,
+          ),
+          transaction: {
+            reference: placement.transactionReference,
+            status: TransactionStatus.Pending,
+            amountInCents: quote.totalInCents,
+          },
+        }),
+    );
   }
 
   isFor(purchase: Purchase): boolean {
@@ -131,32 +125,4 @@ export class Order {
       )
     );
   }
-}
-
-function toItems(
-  lines: readonly PurchaseLine[],
-  variants: readonly SellableVariant[],
-): Result<OrderItem[], VariantNotFoundError> {
-  const items: OrderItem[] = [];
-
-  for (const { variantId, quantity } of lines) {
-    const variant = variants.find(({ id }) => id === variantId);
-
-    if (!variant) {
-      return err(new VariantNotFoundError(variantId));
-    }
-
-    items.push(
-      new OrderItem({
-        variantId,
-        productName: variant.productName,
-        sku: variant.sku,
-        size: variant.size,
-        quantity,
-        unitPriceInCents: variant.priceInCents,
-      }),
-    );
-  }
-
-  return ok(items);
 }

@@ -37,8 +37,10 @@ import { ExpireOrdersUseCase } from './application/use-cases/expire-orders.use-c
 import { GetOrderCustomerUseCase } from './application/use-cases/get-order-customer.use-case';
 import { GetOrderDeliveryUseCase } from './application/use-cases/get-order-delivery.use-case';
 import { GetOrderUseCase } from './application/use-cases/get-order.use-case';
+import { GetPaymentContractsUseCase } from './application/use-cases/get-payment-contracts.use-case';
 import { GetPaymentUseCase } from './application/use-cases/get-payment.use-case';
 import { PayTransactionUseCase } from './application/use-cases/pay-transaction.use-case';
+import { QuotePurchaseUseCase } from './application/use-cases/quote-purchase.use-case';
 import { ResolvePaymentsUseCase } from './application/use-cases/resolve-payments.use-case';
 import { RetryPaymentUseCase } from './application/use-cases/retry-payment.use-case';
 import { HttpPaymentGateway } from './infrastructure/gateway/http-payment-gateway';
@@ -47,6 +49,8 @@ import { OrderAccessToken } from './infrastructure/http/order-access-token';
 import { OrderCustomerController } from './infrastructure/http/order-customer.controller';
 import { OrderDeliveryController } from './infrastructure/http/order-delivery.controller';
 import { OrdersController } from './infrastructure/http/orders.controller';
+import { PaymentContractsController } from './infrastructure/http/payment-contracts.controller';
+import { QuotesController } from './infrastructure/http/quotes.controller';
 import { TransactionsController } from './infrastructure/http/transactions.controller';
 import { BaseFeeEntity } from './infrastructure/persistence/base-fee.entity';
 import { CustomerEntity } from './infrastructure/persistence/customer.entity';
@@ -88,6 +92,8 @@ import { ResolvePaymentsTask } from './infrastructure/scheduling/resolve-payment
     OrderCustomerController,
     OrderDeliveryController,
     TransactionsController,
+    QuotesController,
+    PaymentContractsController,
   ],
   providers: [
     { provide: ORDER_REPOSITORY, useClass: TypeOrmOrderRepository },
@@ -101,6 +107,7 @@ import { ResolvePaymentsTask } from './infrastructure/scheduling/resolve-payment
         new HttpPaymentGateway(
           http,
           config.get('PAYMENT_GATEWAY_INTEGRITY_SECRET', { infer: true }),
+          config.get('PAYMENT_GATEWAY_PUBLIC_KEY', { infer: true }),
         ),
       inject: [HttpService, ConfigService],
     },
@@ -135,6 +142,18 @@ import { ResolvePaymentsTask } from './infrastructure/scheduling/resolve-payment
         REFERENCE_GENERATOR,
         ConfigService,
       ],
+    },
+    {
+      provide: QuotePurchaseUseCase,
+      useFactory: (variants: VariantRepository, fees: FeeRepository) =>
+        new QuotePurchaseUseCase(variants, fees),
+      inject: [VARIANT_REPOSITORY, FEE_REPOSITORY],
+    },
+    {
+      provide: GetPaymentContractsUseCase,
+      useFactory: (gateway: PaymentGateway) =>
+        new GetPaymentContractsUseCase(gateway),
+      inject: [PAYMENT_GATEWAY],
     },
     {
       provide: GetOrderUseCase,

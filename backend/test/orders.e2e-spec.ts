@@ -113,6 +113,29 @@ describe('Orders (e2e)', () => {
       .send(body);
   }
 
+  describe('a quote', () => {
+    it('gives the amounts of the order and stores nothing', async () => {
+      const body = await bodyFor({ 'TEN-001-40': 2, 'TEN-003-39': 1 }, LETICIA);
+      const quote = await request(app.getHttpServer())
+        .post('/api/v1/quotes')
+        .send({ items: body.items, cityId: body.delivery.cityId })
+        .expect(200);
+
+      expect(await countRows()).toMatchObject({ orders: 0, transactions: 0 });
+      expect(await reservedUnits('TEN-001-40')).toBe(0);
+
+      const order = await post(body).expect(201);
+
+      expect(quote.body.deliveryFeeInCents).toBe(3000000);
+      expect(order.body).toMatchObject({
+        subtotalInCents: quote.body.subtotalInCents,
+        baseFeeInCents: quote.body.baseFeeInCents,
+        deliveryFeeInCents: quote.body.deliveryFeeInCents,
+        totalInCents: quote.body.totalInCents,
+      });
+    });
+  });
+
   describe('a new order', () => {
     it('answers its number, its amounts and its pending transaction', async () => {
       const response = await post(

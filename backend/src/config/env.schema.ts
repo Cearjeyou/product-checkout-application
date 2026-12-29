@@ -17,6 +17,7 @@ export const envSchema = z.object({
   ORDER_EXPIRATION_MINUTES: z.coerce.number().int().min(1),
   ORDER_ACCESS_TOKEN_SECRET: z.string().min(32),
   PAYMENT_GATEWAY_BASE_URL: baseUrl(/^https$/),
+  PAYMENT_GATEWAY_PUBLIC_KEY: z.string().min(1),
   PAYMENT_GATEWAY_PRIVATE_KEY: z.string().min(1),
   PAYMENT_GATEWAY_INTEGRITY_SECRET: z.string().min(1),
 });

@@ -1,29 +1,45 @@
 import { z } from 'zod';
-import { cartStateSchema } from '@/features/cart/cartSlice.ts';
+import { cartStateSchema, type CartState } from '@/features/cart/cartSlice.ts';
+import { deliverySchema } from '@/features/delivery/deliverySchema.ts';
+import type { DeliveryState } from '@/features/delivery/deliverySlice.ts';
 
 const STORAGE_KEY = 'shoes-star';
 
-const persistedStateSchema = z.object({
-  cart: cartStateSchema,
-});
+const localSchema = z.object({ cart: cartStateSchema });
+const sessionSchema = z.object({ delivery: deliverySchema.nullable() });
 
-type PersistedState = z.infer<typeof persistedStateSchema>;
+interface PersistedState {
+  cart: CartState;
+  delivery: DeliveryState;
+}
 
-export function loadPersistedState(): PersistedState | undefined {
+export function loadPersistedState(): Partial<PersistedState> {
+  return {
+    ...read(() => localStorage, localSchema),
+    ...read(() => sessionStorage, sessionSchema),
+  };
+}
+
+export function savePersistedState({ cart, delivery }: PersistedState) {
+  write(() => localStorage, { cart });
+  write(() => sessionStorage, { delivery });
+}
+
+function read<T>(getStorage: () => Storage, schema: z.ZodType<T>) {
   try {
     const stored: unknown = JSON.parse(
-      localStorage.getItem(STORAGE_KEY) ?? 'null',
+      getStorage().getItem(STORAGE_KEY) ?? 'null',
     );
 
-    return persistedStateSchema.safeParse(stored).data;
+    return schema.safeParse(stored).data;
   } catch {
     return undefined;
   }
 }
 
-export function savePersistedState({ cart }: PersistedState) {
+function write(getStorage: () => Storage, state: Partial<PersistedState>) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ cart }));
+    getStorage().setItem(STORAGE_KEY, JSON.stringify(state));
   } catch {
     return;
   }

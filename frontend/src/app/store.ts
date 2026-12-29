@@ -1,10 +1,16 @@
-import { configureStore } from '@reduxjs/toolkit';
+import { combineReducers, configureStore } from '@reduxjs/toolkit';
 import cartReducer from '@/features/cart/cartSlice.ts';
+import deliveryReducer from '@/features/delivery/deliverySlice.ts';
 import { loadPersistedState, savePersistedState } from './persistedState.ts';
+
+const rootReducer = combineReducers({
+  cart: cartReducer,
+  delivery: deliveryReducer,
+});
 
 export function createStore() {
   const store = configureStore({
-    reducer: { cart: cartReducer },
+    reducer: rootReducer,
     preloadedState: loadPersistedState(),
   });
 
