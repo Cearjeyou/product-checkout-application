@@ -23,6 +23,7 @@ import {
   type VariantRepository,
 } from './application/ports/variant.repository';
 import { CreateOrderUseCase } from './application/use-cases/create-order.use-case';
+import { OrderAccessToken } from './infrastructure/http/order-access-token';
 import { OrdersController } from './infrastructure/http/orders.controller';
 import { BaseFeeEntity } from './infrastructure/persistence/base-fee.entity';
 import { CustomerEntity } from './infrastructure/persistence/customer.entity';
@@ -58,6 +59,14 @@ import { RandomReferenceGenerator } from './infrastructure/random-reference.gene
     { provide: VARIANT_REPOSITORY, useClass: TypeOrmVariantRepository },
     { provide: FEE_REPOSITORY, useClass: TypeOrmFeeRepository },
     { provide: REFERENCE_GENERATOR, useClass: RandomReferenceGenerator },
+    {
+      provide: OrderAccessToken,
+      useFactory: (config: ConfigService<Env, true>) =>
+        new OrderAccessToken(
+          config.get('ORDER_ACCESS_TOKEN_SECRET', { infer: true }),
+        ),
+      inject: [ConfigService],
+    },
     {
       provide: CreateOrderUseCase,
       useFactory: (

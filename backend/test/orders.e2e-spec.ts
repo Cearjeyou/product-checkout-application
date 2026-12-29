@@ -128,6 +128,7 @@ describe('Orders (e2e)', () => {
         totalInCents: 126070000,
         currency: 'COP',
         expiresAt: expect.any(String),
+        accessToken: expect.stringMatching(/^[\w-]{43}$/),
         transaction: {
           reference: expect.stringMatching(/^TRX-[0-9A-HJKMNP-TV-Z]{10}$/),
           status: 'PENDING',

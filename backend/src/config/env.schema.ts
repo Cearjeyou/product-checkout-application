@@ -11,6 +11,7 @@ export const envSchema = z.object({
     .url({ protocol: /^https?$/ })
     .transform((url) => url.replace(/\/+$/, '')),
   ORDER_EXPIRATION_MINUTES: z.coerce.number().int().min(1),
+  ORDER_ACCESS_TOKEN_SECRET: z.string().min(32),
 });
 
 export type Env = z.infer<typeof envSchema>;

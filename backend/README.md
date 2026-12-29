@@ -34,16 +34,17 @@ La API toma su configuración de las variables de entorno y del archivo `.env` d
 cp .env.example .env
 ```
 
-| Variable                   | Obligatoria | Valor por defecto | Qué es                                                           |
-| -------------------------- | ----------- | ----------------- | ---------------------------------------------------------------- |
-| `PORT`                     | No          | `3000`            | Puerto en el que escucha la API                                  |
-| `DB_HOST`                  | Sí          |                   | Host del servidor de PostgreSQL                                  |
-| `DB_PORT`                  | Sí          |                   | Puerto del servidor de PostgreSQL                                |
-| `DB_NAME`                  | Sí          |                   | Nombre de la base de datos                                       |
-| `DB_USER`                  | Sí          |                   | Usuario con el que se conecta la API                             |
-| `DB_PASSWORD`              | Sí          |                   | Contraseña de ese usuario                                        |
-| `PRODUCT_IMAGES_BASE_URL`  | Sí          |                   | URL base desde la que se sirven las imágenes de los productos    |
-| `ORDER_EXPIRATION_MINUTES` | Sí          |                   | Minutos que una orden sin pagar conserva reservadas sus unidades |
+| Variable                    | Obligatoria | Valor por defecto | Qué es                                                                               |
+| --------------------------- | ----------- | ----------------- | ------------------------------------------------------------------------------------ |
+| `PORT`                      | No          | `3000`            | Puerto en el que escucha la API                                                      |
+| `DB_HOST`                   | Sí          |                   | Host del servidor de PostgreSQL                                                      |
+| `DB_PORT`                   | Sí          |                   | Puerto del servidor de PostgreSQL                                                    |
+| `DB_NAME`                   | Sí          |                   | Nombre de la base de datos                                                           |
+| `DB_USER`                   | Sí          |                   | Usuario con el que se conecta la API                                                 |
+| `DB_PASSWORD`               | Sí          |                   | Contraseña de ese usuario                                                            |
+| `PRODUCT_IMAGES_BASE_URL`   | Sí          |                   | URL base desde la que se sirven las imágenes de los productos                        |
+| `ORDER_EXPIRATION_MINUTES`  | Sí          |                   | Minutos que una orden sin pagar conserva reservadas sus unidades                     |
+| `ORDER_ACCESS_TOKEN_SECRET` | Sí          |                   | Secreto con el que se firma el token de acceso de cada orden, de 32 caracteres o más |
 
 `src/config/env.schema.ts` declara cada variable y sus reglas. La API las valida al arrancar: si una no es válida o falta una obligatoria, no arranca y el error nombra la variable sin mostrar su valor.
 

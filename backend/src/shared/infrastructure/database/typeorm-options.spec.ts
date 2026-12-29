@@ -11,6 +11,7 @@ const env: Env = {
   DB_PASSWORD: 'example',
   PRODUCT_IMAGES_BASE_URL: 'https://images.example.com',
   ORDER_EXPIRATION_MINUTES: 15,
+  ORDER_ACCESS_TOKEN_SECRET: 'example-secret-of-at-least-32-characters',
 };
 
 const config = {

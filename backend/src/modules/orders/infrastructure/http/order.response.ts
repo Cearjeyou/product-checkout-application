@@ -56,6 +56,13 @@ export class OrderResponse {
   })
   expiresAt: Date;
 
+  @ApiProperty({
+    description:
+      'Token para pagar y consultar la orden, en la cabecera Authorization como Bearer',
+    example: 'example-access-token',
+  })
+  accessToken: string;
+
   @ApiProperty({ description: 'Transacción con la que se paga la orden' })
   transaction: OrderTransactionResponse;
 }

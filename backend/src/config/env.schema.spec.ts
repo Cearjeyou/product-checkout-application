@@ -12,6 +12,7 @@ const environment = {
   ...database,
   PRODUCT_IMAGES_BASE_URL: 'https://images.example.com',
   ORDER_EXPIRATION_MINUTES: '15',
+  ORDER_ACCESS_TOKEN_SECRET: 'example-secret-of-at-least-32-characters',
 };
 
 const databaseVariables = Object.keys(database);
@@ -58,6 +59,7 @@ describe('envSchema', () => {
         DB_PASSWORD: 'example',
         PRODUCT_IMAGES_BASE_URL: 'https://images.example.com',
         ORDER_EXPIRATION_MINUTES: 15,
+        ORDER_ACCESS_TOKEN_SECRET: 'example-secret-of-at-least-32-characters',
       });
     });
 
@@ -93,6 +95,25 @@ describe('envSchema', () => {
       expect(
         envSchema.safeParse({ ...environment, ORDER_EXPIRATION_MINUTES: value })
           .success,
+      ).toBe(false);
+    });
+  });
+
+  describe('ORDER_ACCESS_TOKEN_SECRET', () => {
+    it('is required', () => {
+      const result = envSchema.safeParse(without('ORDER_ACCESS_TOKEN_SECRET'));
+
+      expect(result.error?.issues.map((issue) => issue.path)).toEqual([
+        ['ORDER_ACCESS_TOKEN_SECRET'],
+      ]);
+    });
+
+    it('rejects less than 32 characters', () => {
+      expect(
+        envSchema.safeParse({
+          ...environment,
+          ORDER_ACCESS_TOKEN_SECRET: 'a'.repeat(31),
+        }).success,
       ).toBe(false);
     });
   });
