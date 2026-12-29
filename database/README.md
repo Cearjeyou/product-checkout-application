@@ -10,6 +10,8 @@ La tienda usa PostgreSQL 18. Esta carpeta reúne el diseño de la base de datos,
 | [compose.yaml](compose.yaml) | Servicios de Docker Compose: PostgreSQL 18.7 y Flyway 13.15.0 |
 | [migrations/](migrations) | Migraciones de Flyway que crean las 15 tablas del modelo, con sus restricciones e índices |
 | [seed/](seed) | Datos iniciales, como migraciones repetibles de Flyway |
+| [Dockerfile](Dockerfile) | Imagen de Flyway con las migraciones y los datos iniciales, para la base de datos desplegada |
+| [certs/](certs) | Certificados públicos con los que se verifica la conexión a Amazon RDS |
 
 Los comandos que levantan la base de datos, aplican las migraciones y cargan los datos iniciales están en [backend/README.md](../backend/README.md#base-de-datos).
 

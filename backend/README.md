@@ -42,6 +42,7 @@ cp .env.example .env
 | `DB_NAME`                          | Sí          |                   | Nombre de la base de datos                                                           |
 | `DB_USER`                          | Sí          |                   | Usuario con el que se conecta la API                                                 |
 | `DB_PASSWORD`                      | Sí          |                   | Contraseña de ese usuario                                                            |
+| `DB_SSL`                           | No          | `false`           | Si es `true`, cifra la conexión y verifica el certificado del servidor               |
 | `PRODUCT_IMAGES_BASE_URL`          | Sí          |                   | URL base desde la que se sirven las imágenes de los productos                        |
 | `ORDER_EXPIRATION_MINUTES`         | Sí          |                   | Minutos que una orden sin pagar conserva reservadas sus unidades                     |
 | `ORDER_ACCESS_TOKEN_SECRET`        | Sí          |                   | Secreto con el que se firma el token de acceso de cada orden, de 32 caracteres o más |

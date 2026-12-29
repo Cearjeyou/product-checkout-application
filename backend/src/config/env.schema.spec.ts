@@ -67,6 +67,7 @@ describe('envSchema', () => {
         DB_NAME: 'shop',
         DB_USER: 'api',
         DB_PASSWORD: 'example',
+        DB_SSL: false,
         PRODUCT_IMAGES_BASE_URL: 'https://images.example.com',
         ORDER_EXPIRATION_MINUTES: 15,
         ORDER_ACCESS_TOKEN_SECRET: 'example-secret-of-at-least-32-characters',
@@ -92,6 +93,27 @@ describe('envSchema', () => {
     it.each(['abc', '0', '65536', '54.32'])('rejects the port %j', (value) => {
       expect(
         envSchema.safeParse({ ...environment, DB_PORT: value }).success,
+      ).toBe(false);
+    });
+  });
+
+  describe('DB_SSL', () => {
+    it('is false when it is not set', () => {
+      expect(envSchema.parse(environment)).toMatchObject({ DB_SSL: false });
+    });
+
+    it.each([
+      ['true', true],
+      ['false', false],
+    ])('converts %j to a boolean', (value, expected) => {
+      expect(envSchema.parse({ ...environment, DB_SSL: value })).toMatchObject({
+        DB_SSL: expected,
+      });
+    });
+
+    it.each(['', '1', 'yes', 'require'])('rejects %j', (value) => {
+      expect(
+        envSchema.safeParse({ ...environment, DB_SSL: value }).success,
       ).toBe(false);
     });
   });
