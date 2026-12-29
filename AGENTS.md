@@ -45,7 +45,7 @@ Before reporting a change as done, run the tests, the lint, the format check and
 
 ## Infrastructure
 
-- `infrastructure/` defines the deployed API and its database with Terraform. Its README has the commands. Run `terraform fmt -check` and `terraform validate` there after a change.
+- `infrastructure/` defines the deployed store, its API and its database with Terraform. Its README has the commands. Run `terraform fmt -check` and `terraform validate` there after a change.
 - `terraform apply` and `terraform destroy` spend or delete the user's resources: show the plan and its cost, and wait for the answer.
 - `terraform.tfvars` holds the values of the user's deployment and git ignores it. Every variable without a default is in `terraform.tfvars.example` with an example value.
 - A secret is never a Terraform variable. Terraform generates it with an ephemeral resource, or the user saves it in Secrets Manager.

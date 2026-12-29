@@ -1,3 +1,13 @@
+output "site_url" {
+  description = "Public address of the store"
+  value       = "https://${aws_cloudfront_distribution.site.domain_name}"
+}
+
+output "site_bucket" {
+  description = "Bucket the built frontend is uploaded to"
+  value       = aws_s3_bucket.site.bucket
+}
+
 output "api_url" {
   description = "Public address of the API"
   value       = aws_ecs_express_gateway_service.api.ingress_paths[0].endpoint
