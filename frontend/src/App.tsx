@@ -1,8 +1,10 @@
+import Layout from '@/shared/components/Layout.tsx';
+
 function App() {
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center p-4 md:max-w-3xl md:p-8">
-      <h1 className="text-2xl font-semibold md:text-4xl">Product Checkout</h1>
-    </main>
+    <Layout>
+      <h1 className="font-display text-title uppercase">Zapatillas</h1>
+    </Layout>
   );
 }
 

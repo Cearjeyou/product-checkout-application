@@ -1,1 +1,49 @@
 @import 'tailwindcss';
+@import '@fontsource/marcellus/latin.css';
+
+@font-face {
+  font-family: 'Geist Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('@fontsource-variable/geist/files/geist-latin-wght-normal.woff2')
+    format('woff2');
+}
+
+@theme {
+  --color-*: initial;
+  --color-canvas: #f0edee;
+  --color-surface: #ffffff;
+  --color-ink: #0a090c;
+  --color-deep: #07393c;
+  --color-muted: #2c666e;
+  --color-accent: #90ddf0;
+  --color-danger: #b3261e;
+
+  --font-sans: 'Geist Variable', system-ui, sans-serif;
+  --font-display: 'Marcellus', Georgia, serif;
+
+  --text-title: clamp(2rem, 1.5rem + 2.5vw, 3.5rem);
+  --text-title--line-height: 1.05;
+  --text-heading: 1.5rem;
+  --text-heading--line-height: 1.15;
+
+  --spacing-gutter: 1rem;
+  --spacing-gutter-wide: 2rem;
+  --spacing-control: 2.75rem;
+
+  --container-page: 72rem;
+}
+
+@layer base {
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-muted);
+    outline-offset: 2px;
+  }
+}
