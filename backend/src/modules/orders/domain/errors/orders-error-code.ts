@@ -13,6 +13,7 @@ export const OrderErrorCode = {
   PaymentInProgress: 'PAYMENT.IN_PROGRESS',
   OrderNotPayable: 'PAYMENT.ORDER_NOT_PAYABLE',
   PaymentContractsUnavailable: 'PAYMENT.CONTRACTS_UNAVAILABLE',
+  CardEncryptionKeyUnavailable: 'PAYMENT.ENCRYPTION_KEY_UNAVAILABLE',
   PaymentGatewayUnavailable: 'PAYMENT.GATEWAY_UNAVAILABLE',
 } as const;
 

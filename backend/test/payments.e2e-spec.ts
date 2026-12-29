@@ -47,6 +47,7 @@ describe('Payments (e2e)', () => {
     findById: jest.fn(),
     findByReference: jest.fn(),
     findContracts: jest.fn(),
+    findCardEncryptionKey: jest.fn(),
   };
   let app: INestApplication<App>;
   let database: DataSource;

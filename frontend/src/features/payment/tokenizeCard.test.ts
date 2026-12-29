@@ -1,11 +1,11 @@
 import { compactDecrypt, exportSPKI, generateKeyPair } from 'jose';
 import type { Card } from './cardSchema.ts';
-import { CardRejectedError, tokenizeCard } from './tokenizeCard.ts';
+import {
+  CardRejectedError,
+  tokenizeCard,
+  type PaymentGatewayAccess,
+} from './tokenizeCard.ts';
 
-const gateway = {
-  url: 'https://gateway.test/v1',
-  publicKey: 'example-public-key',
-};
 const card: Card = {
   number: '4242 4242 4242 4242',
   holder: 'Ana Pérez',
@@ -17,16 +17,19 @@ const card: Card = {
 describe('tokenizeCard', () => {
   const fetchMock = jest.spyOn(globalThis, 'fetch');
   let keys: CryptoKeyPair;
-  let publicKey: string;
+  let gateway: PaymentGatewayAccess;
 
   beforeAll(async () => {
     keys = await generateKeyPair('RSA-OAEP-256');
-    publicKey = (await exportSPKI(keys.publicKey)).replaceAll('\n', ' ');
+    gateway = {
+      url: 'https://gateway.test/v1',
+      publicKey: 'example-public-key',
+      encryptionKey: (await exportSPKI(keys.publicKey)).replaceAll('\n', ' '),
+    };
   });
 
   beforeEach(() => {
     fetchMock.mockReset();
-    fetchMock.mockResolvedValueOnce(Response.json({ data: { publicKey } }));
   });
 
   it('sends the card encrypted and gives its token', async () => {
@@ -36,11 +39,8 @@ describe('tokenizeCard', () => {
 
     await expect(tokenizeCard(card, gateway)).resolves.toBe('card-token');
 
-    const [[keyUrl, keyRequest], [cardUrl, cardRequest]] = fetchMock.mock.calls;
-    expect(keyUrl).toBe('https://gateway.test/v1/tokens/keys/tokenization');
-    expect(keyRequest?.headers).toEqual({
-      Authorization: 'Bearer example-public-key',
-    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [[cardUrl, cardRequest]] = fetchMock.mock.calls;
     expect(cardUrl).toBe('https://gateway.test/v1/tokens/cards');
     expect(cardRequest).toMatchObject({
       method: 'POST',

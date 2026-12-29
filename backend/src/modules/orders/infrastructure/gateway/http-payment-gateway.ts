@@ -9,6 +9,7 @@ import type {
   PaymentCharge,
   PaymentGateway,
 } from '../../application/ports/payment-gateway';
+import { CardEncryptionKeyUnavailableError } from '../../domain/errors/card-encryption-key-unavailable.error';
 import { PaymentContractsUnavailableError } from '../../domain/errors/payment-contracts-unavailable.error';
 import { PaymentGatewayUnavailableError } from '../../domain/errors/payment-gateway-unavailable.error';
 import type { GatewayPayment } from '../../domain/gateway-payment';
@@ -37,6 +38,9 @@ const contractsBodySchema = z.object({
     presigned_acceptance: contractSchema,
     presigned_personal_data_auth: contractSchema,
   }),
+});
+const encryptionKeyBodySchema = z.object({
+  data: z.object({ publicKey: z.string().min(1) }),
 });
 const errorBodySchema = z.object({
   error: z.object({
@@ -80,6 +84,26 @@ export class HttpPaymentGateway implements PaymentGateway {
         personalData: toContract(data.presigned_personal_data_auth),
       }))
       .mapErr(() => new PaymentContractsUnavailableError());
+  }
+
+  async findCardEncryptionKey(): Promise<
+    Result<string, CardEncryptionKeyUnavailableError>
+  > {
+    const action = 'Query of the card encryption key';
+    const answer = await this.send(
+      action,
+      this.http.get<unknown>('/tokens/keys/tokenization', {
+        headers: { Authorization: `Bearer ${this.publicKey}` },
+        signal: AbortSignal.timeout(QUERY_TIMEOUT_IN_MS),
+      }),
+    );
+
+    return answer
+      .andThen((received) =>
+        this.read(action, received, encryptionKeyBodySchema),
+      )
+      .map(({ data }) => data.publicKey)
+      .mapErr(() => new CardEncryptionKeyUnavailableError());
   }
 
   async charge(

@@ -158,7 +158,7 @@ Swagger documenta las rutas en `/api/docs`.
 
 ## Pagos
 
-`GET /api/v1/payment-gateway` devuelve la dirección (`url`) y la llave pública (`publicKey`) de la pasarela, con las que el navegador le envía la tarjeta sin pasar por esta API.
+`GET /api/v1/payment-gateway` devuelve la dirección (`url`) y la llave pública (`publicKey`) de la pasarela, y la llave con la que se cifra la tarjeta (`encryptionKey`). Con ellas el navegador le envía la tarjeta cifrada a la pasarela, sin pasar por esta API. Responde 503, con el código `PAYMENT.ENCRYPTION_KEY_UNAVAILABLE`, si la pasarela no entrega la llave de cifrado.
 
 `GET /api/v1/payment-contracts` devuelve los dos contratos de la pasarela que el comprador acepta antes de pagar: los términos (`terms`) y el tratamiento de datos (`personalData`), cada uno con la dirección del documento (`url`) y el token que se envía con el pago (`token`). Responde 503, con el código `PAYMENT.CONTRACTS_UNAVAILABLE`, si la pasarela no los entrega.
 

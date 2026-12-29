@@ -1,4 +1,5 @@
 import type { Result } from '../../../../shared/domain/result';
+import type { CardEncryptionKeyUnavailableError } from '../../domain/errors/card-encryption-key-unavailable.error';
 import type { PaymentContractsUnavailableError } from '../../domain/errors/payment-contracts-unavailable.error';
 import type { PaymentGatewayUnavailableError } from '../../domain/errors/payment-gateway-unavailable.error';
 import type { GatewayPayment } from '../../domain/gateway-payment';
@@ -18,6 +19,9 @@ export interface PaymentCharge {
 export interface PaymentGateway {
   findContracts(): Promise<
     Result<PaymentContracts, PaymentContractsUnavailableError>
+  >;
+  findCardEncryptionKey(): Promise<
+    Result<string, CardEncryptionKeyUnavailableError>
   >;
   charge(
     charge: PaymentCharge,

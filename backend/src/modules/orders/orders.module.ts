@@ -34,6 +34,7 @@ import {
 import { CancelOrderUseCase } from './application/use-cases/cancel-order.use-case';
 import { CreateOrderUseCase } from './application/use-cases/create-order.use-case';
 import { ExpireOrdersUseCase } from './application/use-cases/expire-orders.use-case';
+import { GetCardEncryptionKeyUseCase } from './application/use-cases/get-card-encryption-key.use-case';
 import { GetOrderCustomerUseCase } from './application/use-cases/get-order-customer.use-case';
 import { GetOrderDeliveryUseCase } from './application/use-cases/get-order-delivery.use-case';
 import { GetOrderUseCase } from './application/use-cases/get-order.use-case';
@@ -155,6 +156,12 @@ import { ResolvePaymentsTask } from './infrastructure/scheduling/resolve-payment
       provide: GetPaymentContractsUseCase,
       useFactory: (gateway: PaymentGateway) =>
         new GetPaymentContractsUseCase(gateway),
+      inject: [PAYMENT_GATEWAY],
+    },
+    {
+      provide: GetCardEncryptionKeyUseCase,
+      useFactory: (gateway: PaymentGateway) =>
+        new GetCardEncryptionKeyUseCase(gateway),
       inject: [PAYMENT_GATEWAY],
     },
     {
