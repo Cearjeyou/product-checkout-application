@@ -8,34 +8,39 @@ const database = {
   DB_PASSWORD: 'example',
 };
 
+const environment = {
+  ...database,
+  PRODUCT_IMAGES_BASE_URL: 'https://images.example.com',
+};
+
 const databaseVariables = Object.keys(database);
 
 function without(name: string) {
   return Object.fromEntries(
-    Object.entries(database).filter(([key]) => key !== name),
+    Object.entries(environment).filter(([key]) => key !== name),
   );
 }
 
 describe('envSchema', () => {
   describe('PORT', () => {
     it('is 3000 when it is not set', () => {
-      expect(envSchema.parse(database)).toMatchObject({ PORT: 3000 });
+      expect(envSchema.parse(environment)).toMatchObject({ PORT: 3000 });
     });
 
     it('is converted to a number', () => {
-      expect(envSchema.parse({ ...database, PORT: '8080' })).toMatchObject({
+      expect(envSchema.parse({ ...environment, PORT: '8080' })).toMatchObject({
         PORT: 8080,
       });
     });
 
     it.each(['1', '65535'])('accepts the limit %j', (value) => {
-      expect(envSchema.safeParse({ ...database, PORT: value }).success).toBe(
+      expect(envSchema.safeParse({ ...environment, PORT: value }).success).toBe(
         true,
       );
     });
 
     it.each(['abc', '', '0', '65536', '80.5'])('rejects %j', (value) => {
-      expect(envSchema.safeParse({ ...database, PORT: value }).success).toBe(
+      expect(envSchema.safeParse({ ...environment, PORT: value }).success).toBe(
         false,
       );
     });
@@ -43,13 +48,14 @@ describe('envSchema', () => {
 
   describe('database variables', () => {
     it('are served with the port converted to a number', () => {
-      expect(envSchema.parse(database)).toEqual({
+      expect(envSchema.parse(environment)).toEqual({
         PORT: 3000,
         DB_HOST: 'localhost',
         DB_PORT: 5432,
         DB_NAME: 'shop',
         DB_USER: 'api',
         DB_PASSWORD: 'example',
+        PRODUCT_IMAGES_BASE_URL: 'https://images.example.com',
       });
     });
 
@@ -60,15 +66,56 @@ describe('envSchema', () => {
     });
 
     it.each(databaseVariables)('rejects an empty %s', (name) => {
-      expect(envSchema.safeParse({ ...database, [name]: '' }).success).toBe(
+      expect(envSchema.safeParse({ ...environment, [name]: '' }).success).toBe(
         false,
       );
     });
 
     it.each(['abc', '0', '65536', '54.32'])('rejects the port %j', (value) => {
-      expect(envSchema.safeParse({ ...database, DB_PORT: value }).success).toBe(
-        false,
-      );
+      expect(
+        envSchema.safeParse({ ...environment, DB_PORT: value }).success,
+      ).toBe(false);
     });
+  });
+
+  describe('PRODUCT_IMAGES_BASE_URL', () => {
+    function parse(value: string) {
+      return envSchema.safeParse({
+        ...environment,
+        PRODUCT_IMAGES_BASE_URL: value,
+      });
+    }
+
+    it('is required', () => {
+      const result = envSchema.safeParse(without('PRODUCT_IMAGES_BASE_URL'));
+
+      expect(result.error?.issues.map((issue) => issue.path)).toEqual([
+        ['PRODUCT_IMAGES_BASE_URL'],
+      ]);
+    });
+
+    it.each(['http://localhost:5173', 'https://images.example.com/catalog'])(
+      'accepts %j',
+      (value) => {
+        expect(parse(value).data?.PRODUCT_IMAGES_BASE_URL).toBe(value);
+      },
+    );
+
+    it.each([
+      ['https://images.example.com/', 'https://images.example.com'],
+      [
+        'https://images.example.com/catalog//',
+        'https://images.example.com/catalog',
+      ],
+    ])('serves %j without the slash at the end', (value, expected) => {
+      expect(parse(value).data?.PRODUCT_IMAGES_BASE_URL).toBe(expected);
+    });
+
+    it.each(['', 'images', 'ftp://images.example.com', 'javascript:alert(1)'])(
+      'rejects %j',
+      (value) => {
+        expect(parse(value).success).toBe(false);
+      },
+    );
   });
 });

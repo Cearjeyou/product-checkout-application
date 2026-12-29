@@ -53,17 +53,22 @@ When a task says how to test, follow it. When it says nothing, cover the behavio
 - End-to-end tests use the local database: start it with `pnpm db:up`.
 - A table class is `<name>.entity.ts` with the suffix `Entity`, in the module's `infrastructure/persistence`, registered with `TypeOrmModule.forFeature()` in the module file. It declares only the columns the code uses.
 - A repository implements its port in `typeorm-<name>.repository.ts` and returns domain objects built by `<name>.mapper.ts`, never a table class.
+- Declare a `bigint` column with `bigintTransformer` from `src/shared/infrastructure/database/bigint.transformer.ts`: the driver gives it as text.
+- Type a relation property between table classes with `Relation<>` from `typeorm`: the two classes import each other.
+- Read a page with `take` and `skip` on the parent table alone and load its children in a second query by id, as `TypeOrmProductRepository` does: a `find` that joins the children and orders by their columns returns wrong pages.
 - `/health/live` checks nothing outside the process. A dependency the API cannot work without is checked in `/health/ready`, through an indicator that keeps the dependency's error message out of the response, as `DatabaseHealthIndicator` does.
 
 ## Modules
 
 - A module lives in `src/modules/<module>` with the folders `domain`, `application/ports`, `application/use-cases`, `infrastructure/http` and `infrastructure/persistence`, as `locations` does.
-- A port is an interface and its `Symbol` token, declared in the same file in `application/ports`, one port per table: `DepartmentRepository` and `DEPARTMENT_REPOSITORY` in `department.repository.ts`.
+- A port is an interface and its `Symbol` token, declared in the same file in `application/ports`, one port per aggregate: `ProductRepository` and `PRODUCT_REPOSITORY` in `product.repository.ts` return a product with its variants and images. A table that is only read with its parent has no port of its own.
 - A use case is a class with no decorator. The module file registers it with `useFactory` and `inject`, as `locations.module.ts` does.
 
 ## HTTP API
 
 - Answer a list as an object with the array in `data`.
+- Answer a page as the list in `data` next to `total`, `limit` and `offset`.
+- Validate query parameters with a class and `class-validator`, as `ListProductsQuery` does.
 - A controller copies into the response the fields it declares, one by one, and never returns a domain object as it is.
 - Validate an id of the path with `ParseUUIDPipe`.
 - Declare in Swagger, in Spanish, every answer of an endpoint: the success with its response class and each error with `ErrorResponse` from `src/shared/infrastructure/http/error.response.ts`.
