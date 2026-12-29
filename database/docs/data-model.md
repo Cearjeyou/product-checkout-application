@@ -483,6 +483,7 @@ Un intento de pago de una orden. Una orden puede tener varios.
 | `installments` | `smallint` | sí | Número de cuotas |
 | `card_brand` | `text` | sí | Marca de la tarjeta. Lista de valores validada en el código |
 | `card_last_four` | `varchar(4)` | sí | Últimos cuatro dígitos de la tarjeta |
+| `submitted_at` | `timestamptz` | sí | Momento en que el pago se envió a la pasarela. Vacío si todavía no se ha enviado |
 | `gateway_transaction_id` | `text` | sí | Identificador del pago en la pasarela |
 | `gateway_status` | `text` | sí | Estado tal como lo devolvió la pasarela, sin traducir |
 | `gateway_status_message` | `text` | sí | Motivo que devuelve la pasarela en un rechazo o error |
@@ -503,7 +504,7 @@ Un intento de pago de una orden. Una orden puede tener varios.
 | `chk_transactions_card_last_four_format` | `CHECK (card_last_four ~ '^[0-9]{4}$')` |
 | `idx_transactions_order_created` | Índice sobre (`order_id`, `created_at`) |
 
-Las columnas de cuotas, tarjeta y pasarela están vacías mientras la transacción está pendiente.
+Las columnas de cuotas, tarjeta y pasarela están vacías hasta que se envía el pago. Una transacción se envía una sola vez.
 
 ### deliveries
 

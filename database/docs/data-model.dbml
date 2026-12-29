@@ -253,6 +253,7 @@ Table transactions {
   installments smallint [note: 'CHECK chk_transactions_installments_positive: mayor o igual a 1']
   card_brand text [note: 'Lista validada en el código: VISA, MASTERCARD']
   card_last_four varchar(4) [note: 'CHECK chk_transactions_card_last_four_format: cuatro dígitos']
+  submitted_at timestamptz [note: 'Momento en que el pago se envió a la pasarela']
   gateway_transaction_id text [note: 'Identificador del pago en la pasarela']
   gateway_status text [note: 'Estado tal como lo devolvió la pasarela']
   gateway_status_message text
