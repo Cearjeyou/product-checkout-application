@@ -23,6 +23,8 @@ pnpm install
 
 `pnpm dev` deja la app en `http://localhost:5173`.
 
+La app pide los datos a la API en su mismo origen, bajo `/api`. `pnpm dev` y `pnpm preview` reenvían esas peticiones a `http://localhost:3000`, donde debe estar corriendo el [backend](../backend/README.md).
+
 ## Pruebas
 
 | Comando           | Qué hace                                                                      |
@@ -30,7 +32,7 @@ pnpm install
 | `pnpm test`       | Ejecuta las pruebas, que están junto al código en `src/`, y mide la cobertura |
 | `pnpm test:watch` | Ejecuta las pruebas cada vez que cambia un archivo, sin medir la cobertura    |
 
-Las pruebas usan Jest y React Testing Library. Cada archivo de prueba lleva el nombre del archivo que prueba y termina en `.test.tsx` o `.test.ts`.
+Las pruebas usan Jest y React Testing Library. Los comandos ejecutan Jest con la opción `--experimental-vm-modules` de Node porque React Router solo se publica como módulos ES, y `jest.environment.ts` agrega a jsdom las API del navegador que le faltan. Cada archivo de prueba lleva el nombre del archivo que prueba y termina en `.test.tsx` o `.test.ts`.
 
 `pnpm test` falla si la cobertura global de líneas, sentencias, funciones o ramas es menor de 80%. El reporte navegable queda en `coverage/index.html`.
 

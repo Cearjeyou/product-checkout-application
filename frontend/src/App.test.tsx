@@ -1,12 +1,41 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import App from './App.tsx';
 
 describe('App', () => {
-  it('shows the title of the page', () => {
+  beforeEach(() => {
+    jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    jest
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(() =>
+        Promise.resolve(Response.json({ data: [], total: 0 })),
+      );
+  });
+
+  it('opens on the product list', async () => {
     render(<App />);
 
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Zapatillas' }),
+      await screen.findByRole('heading', { level: 1, name: 'Calzado' }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('Aún no hay productos.')).toBeVisible();
+  });
+
+  it('offers the way back from an address that does not exist', async () => {
+    render(<App />);
+    act(() => {
+      window.history.pushState(null, '', '/unknown');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+
+    expect(await screen.findByText('Esta página no existe.')).toBeVisible();
+
+    await userEvent.click(
+      screen.getByRole('link', { name: 'Ver todo el calzado' }),
+    );
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Calzado' }),
     ).toBeInTheDocument();
   });
 });
