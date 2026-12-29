@@ -62,6 +62,7 @@ describe('envSchema', () => {
     it('are served with the port converted to a number', () => {
       expect(envSchema.parse(environment)).toEqual({
         PORT: 3000,
+        TRUSTED_PROXIES: 0,
         DB_HOST: 'localhost',
         DB_PORT: 5432,
         DB_NAME: 'shop',

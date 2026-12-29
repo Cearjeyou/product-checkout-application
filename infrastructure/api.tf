@@ -3,6 +3,7 @@ locals {
 
   api_environment = {
     PORT                       = local.api_port
+    TRUSTED_PROXIES            = 2
     DB_HOST                    = aws_db_instance.main.address
     DB_PORT                    = aws_db_instance.main.port
     DB_NAME                    = aws_db_instance.main.db_name

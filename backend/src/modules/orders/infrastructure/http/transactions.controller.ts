@@ -23,6 +23,7 @@ import {
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import { ErrorResponse } from '../../../../shared/infrastructure/http/error.response';
+import { PaymentRateLimit } from '../../../../shared/infrastructure/http/payment-rate-limit.decorator';
 import { valueOrThrow } from '../../../../shared/infrastructure/http/value-or-throw';
 import { GetPaymentUseCase } from '../../application/use-cases/get-payment.use-case';
 import { PayTransactionUseCase } from '../../application/use-cases/pay-transaction.use-case';
@@ -59,6 +60,7 @@ export class TransactionsController {
   ) {}
 
   @Post()
+  @PaymentRateLimit()
   @ApiOperation({
     summary: 'Crea un nuevo intento de pago de una orden pendiente',
     description:
@@ -146,6 +148,7 @@ export class TransactionsController {
   }
 
   @Post(':transactionReference/payment')
+  @PaymentRateLimit()
   @HttpCode(200)
   @ApiParam({
     name: 'transactionReference',

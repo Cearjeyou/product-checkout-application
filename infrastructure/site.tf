@@ -1,6 +1,19 @@
 locals {
   site_origin = "site"
   api_origin  = "api"
+
+  content_security_policy = {
+    default-src               = "'none'"
+    script-src                = "'self'"
+    style-src                 = "'self' 'unsafe-inline'"
+    img-src                   = "'self' ${var.product_images_base_url}"
+    font-src                  = "'self'"
+    connect-src               = "'self' ${regex("^https://[^/]+", var.payment_gateway_base_url)}"
+    base-uri                  = "'none'"
+    form-action               = "'self'"
+    frame-ancestors           = "'none'"
+    upgrade-insecure-requests = ""
+  }
 }
 
 resource "aws_s3_bucket" "site" {
@@ -67,7 +80,7 @@ resource "aws_cloudfront_function" "app_routes" {
   name    = "${var.project}-app-routes"
   runtime = "cloudfront-js-2.0"
   comment = "Serves index.html on the routes of the app"
-  code    = file("${path.module}/app-routes.js")
+  code    = replace(file("${path.module}/app-routes.js"), "\r\n", "\n")
 }
 
 data "aws_cloudfront_cache_policy" "optimized" {
@@ -80,6 +93,60 @@ data "aws_cloudfront_cache_policy" "disabled" {
 
 data "aws_cloudfront_origin_request_policy" "all_except_host" {
   name = "Managed-AllViewerExceptHostHeader"
+}
+
+resource "aws_cloudfront_response_headers_policy" "site" {
+  name    = "${var.project}-site"
+  comment = "Security headers of the site"
+
+  security_headers_config {
+    content_security_policy {
+      content_security_policy = join("; ", [
+        for name, value in local.content_security_policy : trimspace("${name} ${value}")
+      ])
+      override = true
+    }
+
+    strict_transport_security {
+      access_control_max_age_sec = 31536000
+      include_subdomains         = true
+      override                   = true
+    }
+
+    content_type_options {
+      override = true
+    }
+
+    frame_options {
+      frame_option = "DENY"
+      override     = true
+    }
+
+    referrer_policy {
+      referrer_policy = "strict-origin-when-cross-origin"
+      override        = true
+    }
+  }
+
+  custom_headers_config {
+    items {
+      header   = "Cross-Origin-Opener-Policy"
+      value    = "same-origin"
+      override = true
+    }
+
+    items {
+      header   = "Cross-Origin-Resource-Policy"
+      value    = "same-origin"
+      override = true
+    }
+
+    items {
+      header   = "Permissions-Policy"
+      value    = "camera=(), geolocation=(), microphone=(), payment=()"
+      override = true
+    }
+  }
 }
 
 resource "aws_cloudfront_distribution" "site" {
@@ -109,12 +176,13 @@ resource "aws_cloudfront_distribution" "site" {
   }
 
   default_cache_behavior {
-    target_origin_id       = local.site_origin
-    viewer_protocol_policy = "redirect-to-https"
-    allowed_methods        = ["GET", "HEAD"]
-    cached_methods         = ["GET", "HEAD"]
-    cache_policy_id        = data.aws_cloudfront_cache_policy.optimized.id
-    compress               = true
+    target_origin_id           = local.site_origin
+    viewer_protocol_policy     = "redirect-to-https"
+    allowed_methods            = ["GET", "HEAD"]
+    cached_methods             = ["GET", "HEAD"]
+    cache_policy_id            = data.aws_cloudfront_cache_policy.optimized.id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.site.id
+    compress                   = true
 
     function_association {
       event_type   = "viewer-request"

@@ -93,7 +93,7 @@ describe('DepartmentsController', () => {
         .get('/api/v1/departments')
         .expect(500);
 
-      expect(response.headers['cache-control']).toBeUndefined();
+      expect(response.headers['cache-control']).toBe('no-store');
     });
     it('lets the client keep the answer for an hour', async () => {
       listDepartments.execute.mockResolvedValue(ok([]));
@@ -169,7 +169,7 @@ describe('DepartmentsController', () => {
         statusCode: 404,
         errorCode: 'LOCATION.DEPARTMENT_NOT_FOUND',
       });
-      expect(response.headers['cache-control']).toBeUndefined();
+      expect(response.headers['cache-control']).toBe('no-store');
     });
 
     it('answers 400 without asking for the cities when the id is not a UUID', async () => {
@@ -182,7 +182,7 @@ describe('DepartmentsController', () => {
         error: 'Bad Request',
         statusCode: 400,
       });
-      expect(response.headers['cache-control']).toBeUndefined();
+      expect(response.headers['cache-control']).toBe('no-store');
       expect(listCitiesByDepartment.execute).not.toHaveBeenCalled();
     });
   });

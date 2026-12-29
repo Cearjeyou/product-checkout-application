@@ -114,7 +114,7 @@ describe('Locations (e2e)', () => {
         statusCode: 404,
         errorCode: 'LOCATION.DEPARTMENT_NOT_FOUND',
       });
-      expect(response.headers['cache-control']).toBeUndefined();
+      expect(response.headers['cache-control']).toBe('no-store');
     });
 
     it('answers 400 when the id is not a UUID', async () => {

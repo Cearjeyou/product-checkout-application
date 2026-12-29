@@ -5,8 +5,10 @@ import {
   HealthCheckResult,
   HealthCheckService,
 } from '@nestjs/terminus';
+import { SkipThrottle } from '@nestjs/throttler';
 import { DatabaseHealthIndicator } from '../indicators/database.health';
 
+@SkipThrottle()
 @ApiTags('Salud')
 @Controller({ path: 'health', version: VERSION_NEUTRAL })
 export class HealthController {

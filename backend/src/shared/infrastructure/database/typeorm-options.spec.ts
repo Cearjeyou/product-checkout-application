@@ -4,6 +4,7 @@ import { createTypeOrmOptions } from './typeorm-options';
 
 const env: Env = {
   PORT: 3000,
+  TRUSTED_PROXIES: 0,
   DB_HOST: 'database.test',
   DB_PORT: 6543,
   DB_NAME: 'shop',

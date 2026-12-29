@@ -208,7 +208,7 @@ describe('ProductsController', () => {
 
       const response = await getList().expect(200);
 
-      expect(response.headers['cache-control']).toBeUndefined();
+      expect(response.headers['cache-control']).toBe('no-store');
     });
 
     it('answers 500 without details when something unexpected fails', async () => {

@@ -1,18 +1,16 @@
-import { applyDecorators, UseGuards, UseInterceptors } from '@nestjs/common';
+import { applyDecorators, UseGuards } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiNotFoundResponse,
   ApiParam,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { CacheControlInterceptor } from '../../../../shared/infrastructure/http/cache-control.interceptor';
 import { ErrorResponse } from '../../../../shared/infrastructure/http/error.response';
 import { OrderAccessGuard } from './order-access.guard';
 
 export const OrderQuery = () =>
   applyDecorators(
     UseGuards(OrderAccessGuard),
-    UseInterceptors(new CacheControlInterceptor('no-store')),
     ApiBearerAuth(),
     ApiParam({
       name: 'orderReference',
