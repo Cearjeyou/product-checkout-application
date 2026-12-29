@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useLeavePurchase } from '@/features/payment/useLeavePurchase.ts';
 import Button from '@/shared/components/Button.tsx';
 import StatusMessage from '@/shared/components/StatusMessage.tsx';
 import type { ProductSummary } from './product.ts';
@@ -9,6 +10,8 @@ import { productListQuery } from './productQueries.ts';
 const PRIORITY_PHOTOS = 4;
 
 function ProductsPage() {
+  useLeavePurchase();
+
   const {
     data: list,
     isPending,

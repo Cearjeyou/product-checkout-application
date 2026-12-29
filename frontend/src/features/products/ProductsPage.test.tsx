@@ -1,7 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router';
+import { createStore } from '@/app/store.ts';
+import {
+  orderPlaced,
+  purchaseCompleted,
+  purchaseStarted,
+} from '@/features/payment/purchaseSlice.ts';
 import type { ProductSummary } from './product.ts';
 import ProductsPage from './ProductsPage.tsx';
 
@@ -45,17 +52,19 @@ const soldOut: ProductSummary = {
 describe('ProductsPage', () => {
   const fetchMock = jest.spyOn(globalThis, 'fetch');
 
-  function renderPage() {
+  function renderPage(store = createStore()) {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
 
     render(
-      <QueryClientProvider client={queryClient}>
-        <MemoryRouter>
-          <ProductsPage />
-        </MemoryRouter>
-      </QueryClientProvider>,
+      <Provider store={store}>
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter>
+            <ProductsPage />
+          </MemoryRouter>
+        </QueryClientProvider>
+      </Provider>,
     );
   }
 
@@ -72,6 +81,8 @@ describe('ProductsPage', () => {
   }
 
   afterEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
     fetchMock.mockReset();
   });
 
@@ -161,5 +172,90 @@ describe('ProductsPage', () => {
 
     expect(await findCard('Tenis Nube Running')).toBeTruthy();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  describe('with an order', () => {
+    function placeOrder() {
+      const store = createStore();
+      store.dispatch(
+        purchaseStarted({ idempotencyKey: 'key', request: '{}', items: [] }),
+      );
+      store.dispatch(
+        orderPlaced({
+          reference: 'ORD-1',
+          accessToken: 'access-token',
+          transactionReference: 'TRX-1',
+        }),
+      );
+
+      return store;
+    }
+
+    function answer(cancellation: () => Response) {
+      fetchMock.mockImplementation((url) =>
+        Promise.resolve(
+          (url as string).endsWith('/cancellation')
+            ? cancellation()
+            : Response.json({ data: [running], total: 1 }),
+        ),
+      );
+    }
+
+    function countCalls(ending: string) {
+      return fetchMock.mock.calls.filter(([url]) =>
+        (url as string).endsWith(ending),
+      ).length;
+    }
+
+    it('releases an order without paying and reads the stock again', async () => {
+      answer(() => Response.json({ status: 'CANCELLED' }));
+      const store = placeOrder();
+      renderPage(store);
+
+      await waitFor(() => expect(store.getState().purchase).toBeNull());
+      await waitFor(() => expect(countCalls('limit=100')).toBe(2));
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/v1/orders/ORD-1/cancellation',
+        expect.objectContaining({
+          headers: expect.objectContaining({
+            Authorization: 'Bearer access-token',
+          }),
+        }),
+      );
+    });
+
+    it('forgets an order that is already closed', async () => {
+      answer(() =>
+        Response.json({ errorCode: 'ORDER.NOT_CANCELLABLE' }, { status: 409 }),
+      );
+      const store = placeOrder();
+      renderPage(store);
+
+      await waitFor(() => expect(store.getState().purchase).toBeNull());
+    });
+
+    it.each([
+      [409, { errorCode: 'PAYMENT.IN_PROGRESS' }],
+      [500, {}],
+    ])('keeps the order when the API answers %i', async (status, body) => {
+      answer(() => Response.json(body, { status }));
+      const store = placeOrder();
+      renderPage(store);
+      await screen.findByText('1 producto');
+
+      expect(countCalls('/cancellation')).toBe(1);
+      expect(store.getState().purchase?.order?.reference).toBe('ORD-1');
+    });
+
+    it('forgets a paid order without cancelling it', async () => {
+      answer(() => Response.json({}));
+      const store = placeOrder();
+      store.dispatch(purchaseCompleted());
+      renderPage(store);
+      await screen.findByText('1 producto');
+
+      expect(store.getState().purchase).toBeNull();
+      expect(countCalls('/cancellation')).toBe(0);
+    });
   });
 });
