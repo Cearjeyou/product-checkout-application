@@ -15,7 +15,14 @@ import {
   ORDER_REPOSITORY,
   type OrderRepository,
 } from './application/ports/order.repository';
-import { PAYMENT_GATEWAY } from './application/ports/payment-gateway';
+import {
+  PAYMENT_GATEWAY,
+  type PaymentGateway,
+} from './application/ports/payment-gateway';
+import {
+  PAYMENT_REPOSITORY,
+  type PaymentRepository,
+} from './application/ports/payment.repository';
 import {
   REFERENCE_GENERATOR,
   type ReferenceGenerator,
@@ -25,10 +32,14 @@ import {
   type VariantRepository,
 } from './application/ports/variant.repository';
 import { CreateOrderUseCase } from './application/use-cases/create-order.use-case';
+import { GetPaymentUseCase } from './application/use-cases/get-payment.use-case';
+import { PayTransactionUseCase } from './application/use-cases/pay-transaction.use-case';
+import { ResolvePaymentsUseCase } from './application/use-cases/resolve-payments.use-case';
 import { HttpPaymentGateway } from './infrastructure/gateway/http-payment-gateway';
 import { createPaymentGatewayHttpOptions } from './infrastructure/gateway/payment-gateway-http.options';
 import { OrderAccessToken } from './infrastructure/http/order-access-token';
 import { OrdersController } from './infrastructure/http/orders.controller';
+import { TransactionsController } from './infrastructure/http/transactions.controller';
 import { BaseFeeEntity } from './infrastructure/persistence/base-fee.entity';
 import { CustomerEntity } from './infrastructure/persistence/customer.entity';
 import { DeliveryFeeEntity } from './infrastructure/persistence/delivery-fee.entity';
@@ -38,8 +49,10 @@ import { OrderEntity } from './infrastructure/persistence/order.entity';
 import { TransactionEntity } from './infrastructure/persistence/transaction.entity';
 import { TypeOrmFeeRepository } from './infrastructure/persistence/typeorm-fee.repository';
 import { TypeOrmOrderRepository } from './infrastructure/persistence/typeorm-order.repository';
+import { TypeOrmPaymentRepository } from './infrastructure/persistence/typeorm-payment.repository';
 import { TypeOrmVariantRepository } from './infrastructure/persistence/typeorm-variant.repository';
 import { RandomReferenceGenerator } from './infrastructure/random-reference.generator';
+import { ResolvePaymentsTask } from './infrastructure/scheduling/resolve-payments.task';
 
 @Module({
   imports: [
@@ -61,9 +74,10 @@ import { RandomReferenceGenerator } from './infrastructure/random-reference.gene
       StockEntity,
     ]),
   ],
-  controllers: [OrdersController],
+  controllers: [OrdersController, TransactionsController],
   providers: [
     { provide: ORDER_REPOSITORY, useClass: TypeOrmOrderRepository },
+    { provide: PAYMENT_REPOSITORY, useClass: TypeOrmPaymentRepository },
     { provide: VARIANT_REPOSITORY, useClass: TypeOrmVariantRepository },
     { provide: FEE_REPOSITORY, useClass: TypeOrmFeeRepository },
     { provide: REFERENCE_GENERATOR, useClass: RandomReferenceGenerator },
@@ -108,6 +122,25 @@ import { RandomReferenceGenerator } from './infrastructure/random-reference.gene
         ConfigService,
       ],
     },
+    {
+      provide: PayTransactionUseCase,
+      useFactory: (payments: PaymentRepository, gateway: PaymentGateway) =>
+        new PayTransactionUseCase(payments, gateway),
+      inject: [PAYMENT_REPOSITORY, PAYMENT_GATEWAY],
+    },
+    {
+      provide: GetPaymentUseCase,
+      useFactory: (payments: PaymentRepository) =>
+        new GetPaymentUseCase(payments),
+      inject: [PAYMENT_REPOSITORY],
+    },
+    {
+      provide: ResolvePaymentsUseCase,
+      useFactory: (payments: PaymentRepository, gateway: PaymentGateway) =>
+        new ResolvePaymentsUseCase(payments, gateway),
+      inject: [PAYMENT_REPOSITORY, PAYMENT_GATEWAY],
+    },
+    ResolvePaymentsTask,
   ],
 })
 export class OrdersModule {}

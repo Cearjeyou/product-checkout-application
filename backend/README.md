@@ -102,7 +102,7 @@ Las unidades disponibles de una talla son las que hay en inventario menos las re
 
 ## Órdenes
 
-`POST /api/v1/orders` crea una orden con sus tallas, su cliente y su entrega, reserva las unidades y crea la transacción con la que se paga, en estado `PENDING`. Responde 201 con el número de la orden y el de la transacción, los montos y la hora límite para pagar.
+`POST /api/v1/orders` crea una orden con sus tallas, su cliente y su entrega, reserva las unidades y crea la transacción con la que se paga, en estado `PENDING`. Responde 201 con el número de la orden y el de la transacción, los montos, la hora límite para pagar y el token de acceso de la orden (`accessToken`).
 
 La cabecera `Idempotency-Key` es obligatoria y lleva un UUID por compra. Repetir la solicitud con la misma clave devuelve la orden que ya existe.
 
@@ -114,6 +114,25 @@ La cabecera `Idempotency-Key` es obligatoria y lleva un UUID por compra. Repetir
 | 422       | La clave ya se usó con una compra distinta (`ORDER.IDEMPOTENCY_KEY_REUSED`)                                               |
 
 Swagger documenta las rutas en `/api/docs`.
+
+## Pagos
+
+| Ruta                                                                             | Qué hace                                                                                       |
+| -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `POST /api/v1/orders/:orderReference/transactions/:transactionReference/payment` | Envía el pago a la pasarela. Responde 200 con la transacción, en `PENDING` mientras se procesa |
+| `GET /api/v1/orders/:orderReference/transactions/:transactionReference`          | 200 con el estado de la transacción                                                            |
+
+Las dos exigen la cabecera `Authorization: Bearer` con el `accessToken` de la orden. La tarjeta no pasa por la API: el pago recibe el token que da la pasarela, las cuotas y los tokens de los dos contratos que aceptó el comprador. Ninguno se guarda.
+
+| Respuesta | Cuándo                                                                                                            |
+| --------- | ----------------------------------------------------------------------------------------------------------------- |
+| 400       | Los datos no son válidos                                                                                          |
+| 401       | Falta el token de acceso o no es el de la orden                                                                   |
+| 404       | La transacción no es de la orden (`PAYMENT.TRANSACTION_NOT_FOUND`)                                                |
+| 409       | El pago ya se envió (`PAYMENT.ALREADY_SENT`), o la orden no está pendiente o venció (`PAYMENT.ORDER_NOT_PAYABLE`) |
+| 503       | La pasarela no respondió (`PAYMENT.GATEWAY_UNAVAILABLE`)                                                          |
+
+Una tarea pregunta a la pasarela cada 3 segundos por los pagos enviados que no tienen resultado. Si la pasarela no respondió al cobrar, la tarea busca el pago por el número de la transacción: si existe, guarda su estado, y si no aparece a los 2 minutos, la transacción queda en `ERROR`.
 
 ## Resultados y errores
 
