@@ -16,7 +16,7 @@ function SelectField({ label, error, className, ...props }: SelectFieldProps) {
         id={id}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : undefined}
-        className="min-h-control w-full min-w-0 border border-muted bg-surface px-3 text-base text-ink aria-invalid:border-danger"
+        className="min-h-control w-full min-w-0 border border-muted bg-surface px-3 text-base text-ink disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:border-danger"
       />
     </FieldShell>
   );
