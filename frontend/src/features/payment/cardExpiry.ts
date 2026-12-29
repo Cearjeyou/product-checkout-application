@@ -1,4 +1,4 @@
-import { getDigits } from './cardNumber.ts';
+import { getDigits } from '@/shared/getDigits.ts';
 
 const EXPIRY_PATTERN = /^(0[1-9]|1[0-2]) \/ (\d{2})$/;
 const DIGITS_WITH_FULL_YEAR = 6;

@@ -15,12 +15,18 @@ describe('createStore', () => {
   it('recovers the cart when the app starts again', () => {
     createStore().dispatch(itemAdded(item));
 
-    expect(createStore().getState()).toEqual({ cart: { items: [item] } });
+    expect(createStore().getState()).toEqual({
+      cart: { items: [item] },
+      delivery: null,
+    });
   });
 
   it('starts empty when the stored state is not valid', () => {
     localStorage.setItem('shoes-star', '{"cart":null}');
 
-    expect(createStore().getState()).toEqual({ cart: { items: [] } });
+    expect(createStore().getState()).toEqual({
+      cart: { items: [] },
+      delivery: null,
+    });
   });
 });

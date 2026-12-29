@@ -1,8 +1,8 @@
+import { getDigits } from '@/shared/getDigits.ts';
 import CardBrandLogo from './CardBrandLogo.tsx';
 import {
   CARD_NUMBER_LENGTH,
   detectCardBrand,
-  getDigits,
   groupByFour,
 } from './cardNumber.ts';
 

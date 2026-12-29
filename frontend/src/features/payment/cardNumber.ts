@@ -1,3 +1,5 @@
+import { getDigits } from '@/shared/getDigits.ts';
+
 export type CardBrand = 'VISA' | 'MASTERCARD';
 
 export const CARD_NUMBER_LENGTH = 16;
@@ -6,10 +8,6 @@ const BRAND_PATTERNS: [CardBrand, RegExp][] = [
   ['VISA', /^4/],
   ['MASTERCARD', /^(5[1-5]|222[1-9]|22[3-9]\d|2[3-6]\d{2}|27[01]\d|2720)/],
 ];
-
-export function getDigits(value: string) {
-  return value.replace(/\D/g, '');
-}
 
 export function detectCardBrand(number: string) {
   const digits = getDigits(number);

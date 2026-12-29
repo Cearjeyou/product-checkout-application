@@ -38,4 +38,16 @@ describe('App', () => {
       await screen.findByRole('heading', { level: 1, name: 'Calzado' }),
     ).toBeInTheDocument();
   });
+
+  it('downloads the cart when it is opened', async () => {
+    render(<App />);
+
+    await userEvent.click(
+      await screen.findByRole('link', { name: 'Compra (0)' }),
+    );
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Tu compra' }),
+    ).toBeInTheDocument();
+  });
 });

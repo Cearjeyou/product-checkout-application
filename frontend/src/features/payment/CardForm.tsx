@@ -1,13 +1,15 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useState, type ChangeEvent } from 'react';
+import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import Button from '@/shared/components/Button.tsx';
 import FormField from '@/shared/components/FormField.tsx';
 import SelectField from '@/shared/components/SelectField.tsx';
+import { withFormat } from '@/shared/formatInput.ts';
+import { getDigits } from '@/shared/getDigits.ts';
 import CardBrandLogo from './CardBrandLogo.tsx';
 import CardDrawing from './CardDrawing.tsx';
 import { formatExpiry } from './cardExpiry.ts';
-import { detectCardBrand, formatCardNumber, getDigits } from './cardNumber.ts';
+import { detectCardBrand, formatCardNumber } from './cardNumber.ts';
 import {
   cardSchema,
   MAX_INSTALLMENTS,
@@ -15,7 +17,6 @@ import {
   type Card,
   type CardFormValues,
 } from './cardSchema.ts';
-import { formatInput } from './formatInput.ts';
 
 interface CardFormProps {
   card?: Card;
@@ -51,22 +52,6 @@ function CardForm({ card, onSubmit }: CardFormProps) {
   });
   const brand = detectCardBrand(number);
 
-  function registerFormatted(
-    name: 'number' | 'expiry' | 'securityCode',
-    format: (value: string) => string,
-  ) {
-    const field = register(name);
-
-    return {
-      ...field,
-      onChange(event: ChangeEvent<HTMLInputElement>) {
-        formatInput(event.currentTarget, format);
-
-        return field.onChange(event);
-      },
-    };
-  }
-
   return (
     <form
       noValidate
@@ -83,7 +68,7 @@ function CardForm({ card, onSubmit }: CardFormProps) {
         isFlipped={isCardFlipped}
       />
       <FormField
-        {...registerFormatted('number', formatCardNumber)}
+        {...withFormat(register('number'), formatCardNumber)}
         label="Número de la tarjeta"
         error={errors.number?.message}
         inputMode="numeric"
@@ -101,7 +86,7 @@ function CardForm({ card, onSubmit }: CardFormProps) {
       />
       <div className="grid grid-cols-2 items-start gap-4">
         <FormField
-          {...registerFormatted('expiry', formatExpiry)}
+          {...withFormat(register('expiry'), formatExpiry)}
           label="Vencimiento"
           error={errors.expiry?.message}
           inputMode="numeric"
@@ -113,7 +98,7 @@ function CardForm({ card, onSubmit }: CardFormProps) {
           onBlur={() => setIsCardFlipped(false)}
         >
           <FormField
-            {...registerFormatted('securityCode', formatSecurityCode)}
+            {...withFormat(register('securityCode'), formatSecurityCode)}
             type="password"
             label="Código de seguridad"
             error={errors.securityCode?.message}

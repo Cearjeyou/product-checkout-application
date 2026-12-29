@@ -1,11 +1,18 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactElement } from 'react';
+import { Provider } from 'react-redux';
+import { MemoryRouter } from 'react-router';
+import { createStore } from '@/app/store.ts';
 import CardProvider from './CardProvider.tsx';
 import { useCard } from './cardContext.ts';
 import PayWithCardButton from './PayWithCardButton.tsx';
 
 function SavedCard() {
-  return <output>{JSON.stringify(useCard().card)}</output>;
+  return (
+    <output data-testid="saved-card">{JSON.stringify(useCard().card)}</output>
+  );
 }
 
 describe('PayWithCardButton', () => {
@@ -13,10 +20,24 @@ describe('PayWithCardButton', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
+    jest
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(() => Promise.resolve(Response.json({ data: [] })));
   });
 
-  async function openForm() {
+  function renderInApp(element: ReactElement) {
     render(
+      <Provider store={createStore()}>
+        <QueryClientProvider client={new QueryClient()}>
+          <MemoryRouter>{element}</MemoryRouter>
+        </QueryClientProvider>
+      </Provider>,
+    );
+  }
+
+  async function openForm() {
+    renderInApp(
       <CardProvider>
         <PayWithCardButton disabled={false} />
         <SavedCard />
@@ -43,11 +64,9 @@ describe('PayWithCardButton', () => {
     return user.click(screen.getByRole('button', { name: 'Continuar' }));
   }
 
-  async function submitAndClose() {
+  async function submitCard() {
     await submit();
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
-    );
+    await screen.findByRole('dialog', { name: 'Datos de entrega' });
   }
 
   async function expectError(label: string, message: string) {
@@ -99,28 +118,28 @@ describe('PayWithCardButton', () => {
     expect(number.selectionStart).toBe(7);
   });
 
-  it('keeps the card in memory and closes', async () => {
+  it('keeps the card only in memory and asks for the delivery', async () => {
     await openForm();
     await fillForm();
-    await submitAndClose();
+    await submitCard();
 
-    expect(JSON.parse(screen.getByRole('status').textContent)).toEqual({
+    expect(JSON.parse(screen.getByTestId('saved-card').textContent)).toEqual({
       number: '4242 4242 4242 4242',
       holder: 'Ana Pérez',
       expiry: '08 / 99',
       securityCode: '123',
       installments: 3,
     });
-    expect(localStorage).toHaveLength(0);
+    expect(JSON.stringify([localStorage, sessionStorage])).not.toContain(
+      '4242',
+    );
   });
 
-  it('asks only for the security code when it opens again', async () => {
+  it('asks only for the security code when going back to the card', async () => {
     await openForm();
     await fillForm();
-    await submitAndClose();
-    await user.click(
-      screen.getByRole('button', { name: 'Pay with credit card' }),
-    );
+    await submitCard();
+    await user.click(screen.getByRole('button', { name: 'Atrás' }));
 
     expect(getField('Número de la tarjeta')).toHaveValue('4242 4242 4242 4242');
     expect(getField('Nombre en la tarjeta')).toHaveValue('Ana Pérez');
@@ -167,7 +186,7 @@ describe('PayWithCardButton', () => {
   it('needs its provider', () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
 
-    expect(() => render(<PayWithCardButton disabled />)).toThrow(
+    expect(() => renderInApp(<PayWithCardButton disabled />)).toThrow(
       'useCard must be used inside CardProvider',
     );
   });
