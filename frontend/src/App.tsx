@@ -1,10 +1,17 @@
-import Layout from '@/shared/components/Layout.tsx';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createBrowserRouter } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
+import { createQueryClient } from '@/app/queryClient.ts';
+import { routes } from '@/app/routes.tsx';
+
+const queryClient = createQueryClient();
+const router = createBrowserRouter(routes);
 
 function App() {
   return (
-    <Layout>
-      <h1 className="font-display text-title uppercase">Zapatillas</h1>
-    </Layout>
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
   );
 }
 

@@ -23,6 +23,8 @@
   --font-sans: 'Geist Variable', system-ui, sans-serif;
   --font-display: 'Marcellus', Georgia, serif;
 
+  --text-hero: clamp(3.5rem, 19vw, 14rem);
+  --text-hero--line-height: 0.95;
   --text-title: clamp(2rem, 1.5rem + 2.5vw, 3.5rem);
   --text-title--line-height: 1.05;
   --text-heading: 1.5rem;
@@ -33,6 +35,31 @@
   --spacing-control: 2.75rem;
 
   --container-page: 72rem;
+}
+
+@utility page-container {
+  margin-inline: auto;
+  width: 100%;
+  max-width: var(--container-page);
+  padding-inline: var(--spacing-gutter);
+
+  @variant md {
+    padding-inline: var(--spacing-gutter-wide);
+  }
+}
+
+@utility product-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2rem 1rem;
+
+  @variant md {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  @variant lg {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 @layer base {
