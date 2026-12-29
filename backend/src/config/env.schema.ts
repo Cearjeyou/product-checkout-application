@@ -10,6 +10,9 @@ export const envSchema = z.object({
   DB_NAME: z.string().min(1),
   DB_USER: z.string().min(1),
   DB_PASSWORD: z.string().min(1),
+  DB_SSL: z
+    .stringbool({ truthy: ['true'], falsy: ['false'], case: 'sensitive' })
+    .default(false),
   PRODUCT_IMAGES_BASE_URL: baseUrl(/^https?$/),
   ORDER_EXPIRATION_MINUTES: z.coerce.number().int().min(1),
   ORDER_ACCESS_TOKEN_SECRET: z.string().min(32),

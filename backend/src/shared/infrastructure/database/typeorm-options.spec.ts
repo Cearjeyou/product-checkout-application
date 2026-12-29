@@ -9,6 +9,7 @@ const env: Env = {
   DB_NAME: 'shop',
   DB_USER: 'api',
   DB_PASSWORD: 'example',
+  DB_SSL: false,
   PRODUCT_IMAGES_BASE_URL: 'https://images.example.com',
   ORDER_EXPIRATION_MINUTES: 15,
   ORDER_ACCESS_TOKEN_SECRET: 'example-secret-of-at-least-32-characters',
@@ -17,9 +18,12 @@ const env: Env = {
   PAYMENT_GATEWAY_INTEGRITY_SECRET: 'example-integrity-secret',
 };
 
-const config = {
-  get: (name: keyof Env) => env[name],
-} as unknown as ConfigService<Env, true>;
+const configOf = (values: Env) =>
+  ({
+    get: (name: keyof Env) => values[name],
+  }) as unknown as ConfigService<Env, true>;
+
+const config = configOf(env);
 
 describe('createTypeOrmOptions', () => {
   it('connects to PostgreSQL with the database variables', () => {
@@ -31,6 +35,16 @@ describe('createTypeOrmOptions', () => {
       username: 'api',
       password: 'example',
     });
+  });
+
+  it('does not encrypt the connection when DB_SSL is false', () => {
+    expect(createTypeOrmOptions(config)).toMatchObject({ ssl: false });
+  });
+
+  it('encrypts the connection and verifies the certificate when DB_SSL is true', () => {
+    expect(
+      createTypeOrmOptions(configOf({ ...env, DB_SSL: true })),
+    ).toMatchObject({ ssl: { rejectUnauthorized: true } });
   });
 
   it('loads the table classes that each module registers', () => {

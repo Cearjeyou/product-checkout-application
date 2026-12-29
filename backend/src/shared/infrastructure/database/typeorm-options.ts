@@ -12,6 +12,9 @@ export function createTypeOrmOptions(
     database: config.get('DB_NAME', { infer: true }),
     username: config.get('DB_USER', { infer: true }),
     password: config.get('DB_PASSWORD', { infer: true }),
+    ssl: config.get('DB_SSL', { infer: true })
+      ? { rejectUnauthorized: true }
+      : false,
     autoLoadEntities: true,
     synchronize: false,
   };
