@@ -33,6 +33,7 @@ describe('ResolvePaymentsUseCase', () => {
   const payments = {
     find: jest.fn(),
     findWithoutResult: jest.fn(),
+    retry: jest.fn(),
     send: jest.fn(),
     saveResult: jest.fn(),
   };

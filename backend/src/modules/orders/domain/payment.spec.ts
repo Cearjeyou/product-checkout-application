@@ -64,6 +64,55 @@ describe('Payment', () => {
     });
   });
 
+  describe('retry', () => {
+    const ATTEMPT = {
+      order: {
+        reference: 'ORD-7K3M9QX2TV',
+        status: 'PENDING',
+        expiresAt: new Date('2026-12-29T03:15:00.000Z'),
+        customerEmail: 'ana@example.com',
+      },
+      reference: 'TRX-9XQ2MCD7KE',
+      amountInCents: 93080000,
+      currency: 'COP',
+    } as const;
+
+    it('is a pending payment that was not sent', () => {
+      const result = Payment.retry(ATTEMPT, false, NOW);
+
+      expect(result).toMatchObject({
+        value: {
+          orderReference: 'ORD-7K3M9QX2TV',
+          orderStatus: 'PENDING',
+          reference: 'TRX-9XQ2MCD7KE',
+          status: 'PENDING',
+          amountInCents: 93080000,
+          currency: 'COP',
+          submittedAt: undefined,
+        },
+      });
+    });
+
+    it('is rejected when the order has a pending payment', () => {
+      expect(Payment.retry(ATTEMPT, true, NOW)).toMatchObject({
+        error: { code: 'PAYMENT.IN_PROGRESS' },
+      });
+    });
+
+    it.each<[string, Partial<PaymentProps['order']>]>([
+      ['is paid', { status: 'PAID' }],
+      ['is expired', { status: 'EXPIRED' }],
+      ['is cancelled', { status: 'CANCELLED' }],
+      ['reaches its time limit', { expiresAt: NOW }],
+    ])('is rejected when the order %s', (_case, changes) => {
+      const order = { ...ATTEMPT.order, ...changes };
+
+      expect(Payment.retry({ ...ATTEMPT, order }, true, NOW)).toMatchObject({
+        error: { code: 'PAYMENT.ORDER_NOT_PAYABLE' },
+      });
+    });
+  });
+
   describe('update', () => {
     it('has no final time while the payment is pending', () => {
       const payment = paymentWith().update(

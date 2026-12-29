@@ -7,6 +7,6 @@ export class IdempotencyKeyReusedError extends DomainError {
   readonly kind = DomainErrorKind.Unprocessable;
 
   constructor() {
-    super('The idempotency key was already used with a different order');
+    super('The idempotency key was already used with a different request');
   }
 }

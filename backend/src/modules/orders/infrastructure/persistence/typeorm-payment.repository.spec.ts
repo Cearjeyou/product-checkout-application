@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import { type DataSource, IsNull, Not } from 'typeorm';
+import { type DataSource, IsNull, Not, QueryFailedError } from 'typeorm';
 import { StockEntity } from '../../../products/infrastructure/persistence/stock.entity';
 import type { OrderStatus } from '../../domain/order-status';
 import { Payment } from '../../domain/payment';
@@ -18,9 +18,12 @@ const KEY = {
 const ORDER = Object.assign(new OrderEntity(), {
   id: 'order-1',
   reference: KEY.orderReference,
+  idempotencyKey: 'purchase-key',
   status: 'PENDING',
   expiresAt: new Date('2026-12-29T03:15:00.000Z'),
   customerEmail: 'ana@example.com',
+  totalInCents: 93080000,
+  currency: 'COP',
 });
 
 const TRANSACTION = Object.assign(new TransactionEntity(), {
@@ -57,6 +60,8 @@ describe('TypeOrmPaymentRepository', () => {
     find: jest.fn(),
     findOne: jest.fn(),
     findOneBy: jest.fn(),
+    existsBy: jest.fn(),
+    insert: jest.fn(),
     update: jest.fn(),
     createQueryBuilder: jest.fn(),
   };
@@ -111,6 +116,131 @@ describe('TypeOrmPaymentRepository', () => {
       relations: { order: true },
       order: { submittedAt: 'ASC' },
       take: 50,
+    });
+  });
+
+  describe('retry', () => {
+    const RETRY = {
+      orderReference: KEY.orderReference,
+      transactionReference: 'TRX-9XQ2MCD7KE',
+      idempotencyKey: 'retry-key',
+    };
+
+    beforeEach(() => {
+      manager.findOne.mockResolvedValue(ORDER);
+      manager.findOneBy.mockResolvedValue(null);
+      manager.existsBy.mockResolvedValue(false);
+    });
+
+    it('adds a pending transaction for the total of the locked order', async () => {
+      const result = await repository.retry(RETRY, NOW);
+
+      expect(result).toMatchObject({
+        value: { reference: 'TRX-9XQ2MCD7KE', status: 'PENDING' },
+      });
+      expect(manager.findOne).toHaveBeenCalledWith(OrderEntity, {
+        where: { reference: KEY.orderReference },
+        lock: { mode: 'pessimistic_write' },
+      });
+      expect(manager.existsBy).toHaveBeenCalledWith(TransactionEntity, {
+        orderId: 'order-1',
+        status: 'PENDING',
+      });
+      expect(manager.insert).toHaveBeenCalledTimes(1);
+      expect(manager.insert).toHaveBeenCalledWith(TransactionEntity, {
+        orderId: 'order-1',
+        reference: 'TRX-9XQ2MCD7KE',
+        idempotencyKey: 'retry-key',
+        status: 'PENDING',
+        amountInCents: 93080000,
+        currency: 'COP',
+      });
+      expect(manager.update).not.toHaveBeenCalled();
+    });
+
+    it('answers the stored transaction to a repeated key, even when the order is closed', async () => {
+      manager.findOne.mockResolvedValue(
+        Object.assign(new OrderEntity(), ORDER, { status: 'EXPIRED' }),
+      );
+      manager.findOneBy.mockResolvedValue(
+        Object.assign(new TransactionEntity(), TRANSACTION, {
+          status: 'DECLINED',
+        }),
+      );
+
+      const result = await repository.retry(RETRY, NOW);
+
+      expect(result).toMatchObject({
+        value: {
+          reference: KEY.transactionReference,
+          status: 'DECLINED',
+          orderStatus: 'EXPIRED',
+        },
+      });
+      expect(manager.findOneBy).toHaveBeenCalledWith(TransactionEntity, {
+        idempotencyKey: 'retry-key',
+      });
+      expect(manager.insert).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [
+        'of another order',
+        Object.assign(new TransactionEntity(), TRANSACTION, {
+          orderId: 'order-2',
+        }),
+        'retry-key',
+      ],
+      ['of the purchase', TRANSACTION, 'purchase-key'],
+    ])('rejects the key %s', async (_case, stored, idempotencyKey) => {
+      manager.findOneBy.mockResolvedValue(stored);
+
+      const result = await repository.retry({ ...RETRY, idempotencyKey }, NOW);
+
+      expect(result).toMatchObject({
+        error: { code: 'ORDER.IDEMPOTENCY_KEY_REUSED' },
+      });
+      expect(manager.insert).not.toHaveBeenCalled();
+    });
+
+    it('adds nothing while the order has a pending transaction', async () => {
+      manager.existsBy.mockResolvedValue(true);
+
+      await expect(repository.retry(RETRY, NOW)).resolves.toMatchObject({
+        error: { code: 'PAYMENT.IN_PROGRESS' },
+      });
+      expect(manager.insert).not.toHaveBeenCalled();
+    });
+
+    it('rejects a key that another order stores at the same time', async () => {
+      manager.insert.mockRejectedValue(
+        new QueryFailedError(
+          'INSERT',
+          [],
+          Object.assign(new Error('duplicate key'), {
+            constraint: 'uq_transactions_idempotency_key',
+          }),
+        ),
+      );
+
+      await expect(repository.retry(RETRY, NOW)).resolves.toMatchObject({
+        error: { code: 'ORDER.IDEMPOTENCY_KEY_REUSED' },
+      });
+    });
+
+    it('throws any other error', async () => {
+      const error = new Error('connection lost');
+      manager.insert.mockRejectedValue(error);
+
+      await expect(repository.retry(RETRY, NOW)).rejects.toBe(error);
+    });
+
+    it('throws when the order does not exist', async () => {
+      manager.findOne.mockResolvedValue(null);
+
+      await expect(repository.retry(RETRY, NOW)).rejects.toThrow(
+        'Order ORD-7K3M9QX2TV does not exist',
+      );
     });
   });
 

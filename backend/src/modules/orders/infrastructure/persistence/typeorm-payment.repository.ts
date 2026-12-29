@@ -1,23 +1,29 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { DataSource, type EntityManager, IsNull, Not } from 'typeorm';
 import { err, ok, type Result } from '../../../../shared/domain/result';
+import { violatesConstraint } from '../../../../shared/infrastructure/database/violates-constraint';
 import { StockEntity } from '../../../products/infrastructure/persistence/stock.entity';
 import type {
   PaymentKey,
   PaymentRepository,
+  RetryPaymentError,
+  RetryPaymentKey,
   SendPaymentError,
 } from '../../application/ports/payment.repository';
 import { DeliveryStatus } from '../../domain/delivery-status';
+import { IdempotencyKeyReusedError } from '../../domain/errors/idempotency-key-reused.error';
 import { PaymentAlreadySentError } from '../../domain/errors/payment-already-sent.error';
 import { TransactionNotFoundError } from '../../domain/errors/transaction-not-found.error';
 import { OrderStatus } from '../../domain/order-status';
-import type { Payment } from '../../domain/payment';
+import { Payment } from '../../domain/payment';
 import { TransactionStatus } from '../../domain/transaction-status';
 import { DeliveryEntity } from './delivery.entity';
 import { OrderItemEntity } from './order-item.entity';
 import { OrderEntity } from './order.entity';
 import { PaymentMapper } from './payment.mapper';
 import { TransactionEntity } from './transaction.entity';
+
+const IDEMPOTENCY_KEY_CONSTRAINT = 'uq_transactions_idempotency_key';
 
 interface LockedPayment {
   readonly orderId: string;
@@ -61,6 +67,23 @@ export class TypeOrmPaymentRepository implements PaymentRepository {
     return transactions.map((transaction) =>
       PaymentMapper.toDomain(transaction, transaction.order),
     );
+  }
+
+  async retry(
+    key: RetryPaymentKey,
+    now: Date,
+  ): Promise<Result<Payment, RetryPaymentError>> {
+    try {
+      return await this.dataSource.transaction((manager) =>
+        this.findOrRetry(manager, key, now),
+      );
+    } catch (error) {
+      if (violatesConstraint(error, IDEMPOTENCY_KEY_CONSTRAINT)) {
+        return err(new IdempotencyKeyReusedError());
+      }
+
+      throw error;
+    }
   }
 
   send(
@@ -113,6 +136,57 @@ export class TypeOrmPaymentRepository implements PaymentRepository {
 
       return result;
     });
+  }
+
+  private async findOrRetry(
+    manager: EntityManager,
+    { orderReference, transactionReference, idempotencyKey }: RetryPaymentKey,
+    now: Date,
+  ): Promise<Result<Payment, RetryPaymentError>> {
+    const order = await this.lockOrder(manager, orderReference);
+
+    if (!order) {
+      throw new Error(`Order ${orderReference} does not exist`);
+    }
+
+    const stored = await manager.findOneBy(TransactionEntity, {
+      idempotencyKey,
+    });
+
+    if (stored) {
+      return stored.orderId === order.id &&
+        idempotencyKey !== order.idempotencyKey
+        ? ok(PaymentMapper.toDomain(stored, order))
+        : err(new IdempotencyKeyReusedError());
+    }
+
+    const hasPendingPayment = await manager.existsBy(TransactionEntity, {
+      orderId: order.id,
+      status: TransactionStatus.Pending,
+    });
+    const payment = Payment.retry(
+      {
+        order: PaymentMapper.toOrder(order),
+        reference: transactionReference,
+        amountInCents: order.totalInCents,
+        currency: order.currency,
+      },
+      hasPendingPayment,
+      now,
+    );
+
+    if (payment.isOk()) {
+      await manager.insert(TransactionEntity, {
+        orderId: order.id,
+        reference: payment.value.reference,
+        idempotencyKey,
+        status: payment.value.status,
+        amountInCents: payment.value.amountInCents,
+        currency: payment.value.currency,
+      });
+    }
+
+    return payment;
   }
 
   private async updateTransaction(
@@ -185,14 +259,21 @@ export class TypeOrmPaymentRepository implements PaymentRepository {
     }
   }
 
+  private lockOrder(
+    manager: EntityManager,
+    reference: string,
+  ): Promise<OrderEntity | null> {
+    return manager.findOne(OrderEntity, {
+      where: { reference },
+      lock: { mode: 'pessimistic_write' },
+    });
+  }
+
   private async lock(
     manager: EntityManager,
     { orderReference, transactionReference }: PaymentKey,
   ): Promise<LockedPayment | undefined> {
-    const order = await manager.findOne(OrderEntity, {
-      where: { reference: orderReference },
-      lock: { mode: 'pessimistic_write' },
-    });
+    const order = await this.lockOrder(manager, orderReference);
 
     if (!order) {
       return undefined;

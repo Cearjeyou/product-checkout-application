@@ -2,6 +2,7 @@ import { err, ok, type Result } from '../../../shared/domain/result';
 import type { CardBrand } from './card-brand';
 import { OrderNotPayableError } from './errors/order-not-payable.error';
 import { PaymentAlreadySentError } from './errors/payment-already-sent.error';
+import { PaymentInProgressError } from './errors/payment-in-progress.error';
 import type { GatewayPayment } from './gateway-payment';
 import { OrderStatus } from './order-status';
 import { TransactionStatus } from './transaction-status';
@@ -17,12 +18,15 @@ export interface PaymentOrder {
   readonly customerEmail: string;
 }
 
-export interface PaymentProps {
+export interface PaymentAttempt {
   readonly order: PaymentOrder;
   readonly reference: string;
-  readonly status: TransactionStatus;
   readonly amountInCents: number;
   readonly currency: string;
+}
+
+export interface PaymentProps extends PaymentAttempt {
+  readonly status: TransactionStatus;
   readonly installments?: number;
   readonly cardBrand?: CardBrand;
   readonly cardLastFour?: string;
@@ -35,6 +39,22 @@ export interface PaymentProps {
 
 export class Payment {
   constructor(private readonly props: PaymentProps) {}
+
+  static retry(
+    attempt: PaymentAttempt,
+    hasPendingPayment: boolean,
+    now: Date,
+  ): Result<Payment, OrderNotPayableError | PaymentInProgressError> {
+    if (!isPayable(attempt.order, now)) {
+      return err(new OrderNotPayableError());
+    }
+
+    if (hasPendingPayment) {
+      return err(new PaymentInProgressError());
+    }
+
+    return ok(new Payment({ ...attempt, status: TransactionStatus.Pending }));
+  }
 
   get orderReference(): string {
     return this.props.order.reference;
@@ -106,7 +126,7 @@ export class Payment {
       return err(new PaymentAlreadySentError());
     }
 
-    if (order.status !== OrderStatus.Pending || order.expiresAt <= now) {
+    if (!isPayable(order, now)) {
       return err(new OrderNotPayableError());
     }
 
@@ -180,4 +200,8 @@ export class Payment {
   private with(changes: Partial<PaymentProps>): Payment {
     return new Payment({ ...this.props, ...changes });
   }
+}
+
+function isPayable({ status, expiresAt }: PaymentOrder, now: Date): boolean {
+  return status === OrderStatus.Pending && expiresAt > now;
 }

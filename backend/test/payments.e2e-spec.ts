@@ -87,7 +87,7 @@ describe('Payments (e2e)', () => {
     await app.close();
   });
 
-  async function requestOrder(lines = ONE_UNIT) {
+  async function requestOrder(lines = ONE_UNIT, key: string = randomUUID()) {
     const variants: { id: string; sku: string }[] = await database.query(
       'SELECT id, sku FROM product_variants WHERE sku = ANY($1)',
       [lines.map(({ sku }) => sku)],
@@ -98,7 +98,7 @@ describe('Payments (e2e)', () => {
 
     return request(app.getHttpServer())
       .post('/api/v1/orders')
-      .set('Idempotency-Key', randomUUID())
+      .set('Idempotency-Key', key)
       .send({
         items: lines.map(({ sku, quantity }) => ({
           variantId: variants.find((variant) => variant.sku === sku)?.id,
@@ -117,8 +117,11 @@ describe('Payments (e2e)', () => {
       });
   }
 
-  async function createOrder(lines = ONE_UNIT): Promise<CreatedOrder> {
-    const { status, body } = await requestOrder(lines);
+  async function createOrder(
+    lines = ONE_UNIT,
+    key: string = randomUUID(),
+  ): Promise<CreatedOrder> {
+    const { status, body } = await requestOrder(lines, key);
 
     expect(status).toBe(201);
 
@@ -140,6 +143,38 @@ describe('Payments (e2e)', () => {
     return request(app.getHttpServer())
       .get(pathOf(order))
       .set('Authorization', `Bearer ${token}`);
+  }
+
+  function retry(
+    order: CreatedOrder,
+    key: string = randomUUID(),
+    token = order.accessToken,
+  ) {
+    return request(app.getHttpServer())
+      .post(`/api/v1/orders/${order.reference}/transactions`)
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', key);
+  }
+
+  async function createDeclinedOrder(
+    lines = ONE_UNIT,
+    key: string = randomUUID(),
+  ): Promise<CreatedOrder> {
+    const order = await createOrder(lines, key);
+    gateway.charge.mockResolvedValueOnce(
+      ok({ ...PENDING, id: order.transaction.reference, status: 'DECLINED' }),
+    );
+    await pay(order).expect(200);
+
+    return order;
+  }
+
+  async function countTransactions(): Promise<number> {
+    const [{ count }] = await database.query(
+      'SELECT count(*)::integer AS count FROM transactions',
+    );
+
+    return count;
   }
 
   async function moveSubmission(seconds: number): Promise<void> {
@@ -322,6 +357,188 @@ describe('Payments (e2e)', () => {
 
     expect(response.body.errorCode).toBe('PAYMENT.ORDER_NOT_PAYABLE');
     expect(gateway.charge).not.toHaveBeenCalled();
+  });
+
+  describe('a new attempt', () => {
+    async function readOrder() {
+      const [{ row }] = await database.query(
+        `SELECT jsonb_build_object(
+                  'order', to_jsonb(orders),
+                  'delivery', to_jsonb(deliveries),
+                  'items', (SELECT jsonb_agg(to_jsonb(order_items) ORDER BY id)
+                              FROM order_items),
+                  'stocks', (SELECT jsonb_agg(to_jsonb(stocks) ORDER BY id)
+                               FROM stocks)) AS row
+           FROM orders JOIN deliveries ON deliveries.order_id = orders.id`,
+      );
+
+      return row;
+    }
+
+    it('pays an order whose first payment was declined', async () => {
+      const order = await createDeclinedOrder(TWO_SIZES);
+
+      const { body } = await retry(order).expect(201);
+
+      expect(body).toEqual({
+        reference: expect.stringMatching(/^TRX-[0-9A-Z]{10}$/),
+        status: 'PENDING',
+        orderStatus: 'PENDING',
+        amountInCents: (await find(order)).body.amountInCents,
+        currency: 'COP',
+        installments: null,
+        cardBrand: null,
+        cardLastFour: null,
+        finalizedAt: null,
+      });
+      expect(body.reference).not.toBe(order.transaction.reference);
+
+      gateway.charge.mockResolvedValue(ok({ ...PENDING, status: 'APPROVED' }));
+      const paid = await pay({ ...order, transaction: body }).expect(200);
+
+      expect(paid.body).toMatchObject({
+        reference: body.reference,
+        status: 'APPROVED',
+        orderStatus: 'PAID',
+      });
+      expect((await find(order)).body.status).toBe('DECLINED');
+    });
+
+    it('changes nothing in the order, its sizes, its delivery or the stock', async () => {
+      const order = await createDeclinedOrder(TWO_SIZES);
+      const before = await readOrder();
+
+      await retry(order).expect(201);
+
+      expect(before.items).toHaveLength(2);
+      expect(await readOrder()).toEqual(before);
+    });
+
+    it('ignores and does not store the data of a card', async () => {
+      const order = await createDeclinedOrder();
+
+      const { body } = await retry(order)
+        .send({ cardNumber: '4242424242424242' })
+        .expect(201);
+      const [{ row }] = await database.query(
+        'SELECT to_jsonb(transactions) AS row FROM transactions WHERE reference = $1',
+        [body.reference],
+      );
+
+      expect(row).toMatchObject({
+        status: 'PENDING',
+        card_brand: null,
+        card_last_four: null,
+        submitted_at: null,
+      });
+      expect(JSON.stringify(row)).not.toContain('4242424242424242');
+    });
+
+    it('answers the same transaction to a repeated request', async () => {
+      const order = await createDeclinedOrder();
+      const key = randomUUID();
+
+      const first = await retry(order, key).expect(201);
+      const second = await retry(order, key).expect(201);
+
+      expect(second.body).toEqual(first.body);
+      expect(await countTransactions()).toBe(2);
+
+      await database.query("UPDATE orders SET status = 'EXPIRED'");
+      const late = await retry(order, key).expect(201);
+
+      expect(late.body).toEqual({ ...first.body, orderStatus: 'EXPIRED' });
+    });
+
+    it('answers the same transaction to simultaneous repeated requests', async () => {
+      const order = await createDeclinedOrder();
+      const key = randomUUID();
+
+      const responses = await Promise.all(
+        Array.from({ length: 10 }, () => retry(order, key)),
+      );
+
+      expect(responses.map(({ status }) => status)).toEqual(
+        Array(10).fill(201),
+      );
+      expect(new Set(responses.map(({ body }) => body.reference)).size).toBe(1);
+      expect(await countTransactions()).toBe(2);
+    });
+
+    it('is only one with simultaneous requests of different keys', async () => {
+      const order = await createDeclinedOrder();
+
+      const responses = await Promise.all(
+        Array.from({ length: 10 }, () => retry(order)),
+      );
+      const rejected = responses.filter(({ status }) => status === 409);
+
+      expect(rejected).toHaveLength(9);
+      expect(
+        rejected.every(({ body }) => body.errorCode === 'PAYMENT.IN_PROGRESS'),
+      ).toBe(true);
+      expect(await countTransactions()).toBe(2);
+    });
+
+    it('is rejected while the last payment has no result, sent or not', async () => {
+      const order = await createOrder();
+
+      const notSent = await retry(order).expect(409);
+      await pay(order).expect(200);
+      const sent = await retry(order).expect(409);
+
+      expect(notSent.body.errorCode).toBe('PAYMENT.IN_PROGRESS');
+      expect(sent.body.errorCode).toBe('PAYMENT.IN_PROGRESS');
+      expect(await countTransactions()).toBe(1);
+    });
+
+    it.each([
+      ['paid', "status = 'PAID'"],
+      ['cancelled', "status = 'CANCELLED'"],
+      ['expired', "status = 'EXPIRED'"],
+      [
+        'past its time limit',
+        "expires_at = now(), created_at = now() - interval '1 hour'",
+      ],
+    ])('is rejected when the order is %s', async (_, set) => {
+      const order = await createDeclinedOrder();
+      await database.query(`UPDATE orders SET ${set}`);
+
+      const { body } = await retry(order).expect(409);
+
+      expect(body.errorCode).toBe('PAYMENT.ORDER_NOT_PAYABLE');
+      expect(await countTransactions()).toBe(1);
+    });
+
+    it('answers 422 to a key of the purchase or of another order', async () => {
+      const purchaseKey = randomUUID();
+      const retryKey = randomUUID();
+      const order = await createDeclinedOrder(ONE_UNIT, purchaseKey);
+      const other = await createDeclinedOrder();
+      await retry(order, retryKey).expect(201);
+
+      const responses = [
+        await retry(order, purchaseKey),
+        await retry(other, retryKey),
+        await requestOrder(ONE_UNIT, retryKey),
+      ];
+
+      for (const { status, body } of responses) {
+        expect(status).toBe(422);
+        expect(body.errorCode).toBe('ORDER.IDEMPOTENCY_KEY_REUSED');
+      }
+
+      expect(await countTransactions()).toBe(3);
+    });
+
+    it('answers 401 without the token of the order', async () => {
+      const order = await createDeclinedOrder();
+      const other = await createOrder();
+
+      await retry(order, randomUUID(), other.accessToken).expect(401);
+      await retry(order, randomUUID(), '').expect(401);
+      expect(await countTransactions()).toBe(2);
+    });
   });
 
   describe('the purchase', () => {

@@ -1,10 +1,15 @@
 import { Injectable } from '@nestjs/common';
-import { DataSource, type EntityManager, QueryFailedError } from 'typeorm';
+import { DataSource, type EntityManager } from 'typeorm';
 import { err, ok, type Result } from '../../../../shared/domain/result';
+import { violatesConstraint } from '../../../../shared/infrastructure/database/violates-constraint';
 import { StockEntity } from '../../../products/infrastructure/persistence/stock.entity';
-import type { OrderRepository } from '../../application/ports/order.repository';
+import type {
+  OrderRepository,
+  SaveOrderError,
+} from '../../application/ports/order.repository';
 import type { Customer } from '../../domain/customer';
 import { DuplicateOrderError } from '../../domain/errors/duplicate-order.error';
+import { IdempotencyKeyReusedError } from '../../domain/errors/idempotency-key-reused.error';
 import { InsufficientStockError } from '../../domain/errors/insufficient-stock.error';
 import type { Order } from '../../domain/order';
 import type { OrderItem } from '../../domain/order-item';
@@ -15,7 +20,8 @@ import { OrderEntity } from './order.entity';
 import { OrderMapper } from './order.mapper';
 import { TransactionEntity } from './transaction.entity';
 
-const IDEMPOTENCY_KEY_CONSTRAINT = 'uq_orders_idempotency_key';
+const ORDER_KEY_CONSTRAINT = 'uq_orders_idempotency_key';
+const TRANSACTION_KEY_CONSTRAINT = 'uq_transactions_idempotency_key';
 
 @Injectable()
 export class TypeOrmOrderRepository implements OrderRepository {
@@ -48,9 +54,7 @@ export class TypeOrmOrderRepository implements OrderRepository {
     });
   }
 
-  async create(
-    order: Order,
-  ): Promise<Result<Order, InsufficientStockError | DuplicateOrderError>> {
+  async create(order: Order): Promise<Result<Order, SaveOrderError>> {
     try {
       await this.dataSource.transaction(async (manager) => {
         await this.insert(manager, order);
@@ -63,8 +67,12 @@ export class TypeOrmOrderRepository implements OrderRepository {
         return err(error);
       }
 
-      if (isDuplicateOrder(error)) {
+      if (violatesConstraint(error, ORDER_KEY_CONSTRAINT)) {
         return err(new DuplicateOrderError());
+      }
+
+      if (violatesConstraint(error, TRANSACTION_KEY_CONSTRAINT)) {
+        return err(new IdempotencyKeyReusedError());
       }
 
       throw error;
@@ -168,12 +176,4 @@ export class TypeOrmOrderRepository implements OrderRepository {
       }
     }
   }
-}
-
-function isDuplicateOrder(error: unknown): boolean {
-  return (
-    error instanceof QueryFailedError &&
-    (error.driverError as { constraint?: string }).constraint ===
-      IDEMPOTENCY_KEY_CONSTRAINT
-  );
 }
