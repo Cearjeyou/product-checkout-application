@@ -1,4 +1,10 @@
-import { type DataSource, QueryFailedError } from 'typeorm';
+import {
+  DataSource,
+  IsNull,
+  Not,
+  QueryFailedError,
+  SelectQueryBuilder,
+} from 'typeorm';
 import { StockEntity } from '../../../products/infrastructure/persistence/stock.entity';
 import { Customer } from '../../domain/customer';
 import { CustomerDocument } from '../../domain/customer-document';
@@ -8,6 +14,7 @@ import { IdempotencyKeyReusedError } from '../../domain/errors/idempotency-key-r
 import { InsufficientStockError } from '../../domain/errors/insufficient-stock.error';
 import { Order } from '../../domain/order';
 import { OrderItem } from '../../domain/order-item';
+import type { OrderStatus } from '../../domain/order-status';
 import { CustomerEntity } from './customer.entity';
 import { DeliveryEntity } from './delivery.entity';
 import { OrderItemEntity } from './order-item.entity';
@@ -331,5 +338,199 @@ describe('TypeOrmOrderRepository', () => {
         [TransactionEntity, { orderId: 'order-1', idempotencyKey: 'key-1' }],
       ]);
     });
+  });
+
+  describe('cancel and expire', () => {
+    const NOW = new Date('2026-12-29T03:00:00.000Z');
+    const query = {
+      update: jest.fn(),
+      set: jest.fn(),
+      where: jest.fn(),
+      setParameter: jest.fn(),
+      execute: jest.fn(),
+    };
+    const closing = {
+      findOne: jest.fn(),
+      existsBy: jest.fn(),
+      find: jest.fn(),
+      update: jest.fn(),
+      createQueryBuilder: () => query,
+    };
+    const closingRepository = new TypeOrmOrderRepository({
+      transaction: (work: (entityManager: unknown) => unknown) => work(closing),
+    } as unknown as DataSource);
+
+    function orderIs(status: OrderStatus): void {
+      closing.findOne.mockResolvedValue({
+        id: 'order-1',
+        status,
+        expiresAt: NOW,
+      });
+    }
+
+    beforeEach(() => {
+      orderIs('PENDING');
+      closing.existsBy.mockResolvedValue(false);
+      closing.find.mockResolvedValue([
+        { variantId: 'variant-a', quantity: 2 },
+        { variantId: 'variant-b', quantity: 1 },
+      ]);
+      query.update.mockReturnValue(query);
+      query.set.mockReturnValue(query);
+      query.where.mockReturnValue(query);
+      query.setParameter.mockReturnValue(query);
+      query.execute.mockResolvedValue({ affected: 1 });
+    });
+
+    it('locks the order and closes it with its delivery and its transaction', async () => {
+      const result = await closingRepository.cancel('ORD-7K3M9QX2TV', NOW);
+
+      expect(result).toMatchObject({
+        value: { reference: 'ORD-7K3M9QX2TV', status: 'CANCELLED' },
+      });
+      expect(closing.findOne).toHaveBeenCalledWith(OrderEntity, {
+        where: { reference: 'ORD-7K3M9QX2TV' },
+        lock: { mode: 'pessimistic_write' },
+      });
+      expect(closing.existsBy).toHaveBeenCalledWith(TransactionEntity, {
+        orderId: 'order-1',
+        status: 'PENDING',
+        submittedAt: Not(IsNull()),
+      });
+      expect(closing.update.mock.calls).toEqual([
+        [
+          OrderEntity,
+          { id: 'order-1' },
+          { status: 'CANCELLED', updatedAt: expect.any(Function) },
+        ],
+        [
+          DeliveryEntity,
+          { orderId: 'order-1' },
+          { status: 'CANCELLED', updatedAt: expect.any(Function) },
+        ],
+        [
+          TransactionEntity,
+          { orderId: 'order-1', status: 'PENDING' },
+          {
+            status: 'CANCELLED',
+            finalizedAt: NOW,
+            updatedAt: expect.any(Function),
+          },
+        ],
+      ]);
+
+      for (const [, , { updatedAt }] of closing.update.mock.calls) {
+        expect(updatedAt()).toBe('now()');
+      }
+    });
+
+    it('releases the units of each size, in the order of the variant id', async () => {
+      await closingRepository.cancel('ORD-7K3M9QX2TV', NOW);
+
+      expect(closing.find).toHaveBeenCalledWith(OrderItemEntity, {
+        where: { orderId: 'order-1' },
+        order: { variantId: 'ASC' },
+      });
+      expect(query.update).toHaveBeenCalledWith(StockEntity);
+      expect(query.where.mock.calls).toEqual([
+        ['product_variant_id = :variantId', { variantId: 'variant-a' }],
+        ['product_variant_id = :variantId', { variantId: 'variant-b' }],
+      ]);
+      expect(query.setParameter.mock.calls).toEqual([
+        ['units', 2],
+        ['units', 1],
+      ]);
+
+      const [[values]] = query.set.mock.calls;
+
+      expect(Object.keys(values)).toEqual(['reservedQuantity', 'updatedAt']);
+      expect(values.reservedQuantity()).toBe('reserved_quantity - :units');
+      expect(values.updatedAt()).toBe('now()');
+    });
+
+    it('writes nothing when the order was already cancelled', async () => {
+      orderIs('CANCELLED');
+
+      await expect(
+        closingRepository.cancel('ORD-7K3M9QX2TV', NOW),
+      ).resolves.toMatchObject({ value: { status: 'CANCELLED' } });
+      expect(closing.update).not.toHaveBeenCalled();
+      expect(query.execute).not.toHaveBeenCalled();
+    });
+
+    it('writes nothing when the order cannot be cancelled', async () => {
+      closing.existsBy.mockResolvedValue(true);
+
+      await expect(
+        closingRepository.cancel('ORD-7K3M9QX2TV', NOW),
+      ).resolves.toMatchObject({ error: { code: 'PAYMENT.IN_PROGRESS' } });
+      expect(closing.update).not.toHaveBeenCalled();
+    });
+
+    it('closes an expired order in the same way', async () => {
+      await closingRepository.expire('ORD-7K3M9QX2TV', NOW);
+
+      expect(
+        closing.update.mock.calls.map(([table, , { status }]) => [
+          table,
+          status,
+        ]),
+      ).toEqual([
+        [OrderEntity, 'EXPIRED'],
+        [DeliveryEntity, 'CANCELLED'],
+        [TransactionEntity, 'CANCELLED'],
+      ]);
+      expect(query.execute).toHaveBeenCalledTimes(2);
+    });
+
+    it('writes nothing when the order cannot expire', async () => {
+      orderIs('PAID');
+
+      await closingRepository.expire('ORD-7K3M9QX2TV', NOW);
+
+      expect(closing.update).not.toHaveBeenCalled();
+      expect(query.execute).not.toHaveBeenCalled();
+    });
+
+    it('fails when the order does not exist', async () => {
+      closing.findOne.mockResolvedValue(null);
+
+      await expect(
+        closingRepository.cancel('ORD-7K3M9QX2TV', NOW),
+      ).rejects.toThrow('Order ORD-7K3M9QX2TV does not exist');
+    });
+
+    it('fails when a variant has no stock', async () => {
+      query.execute.mockResolvedValue({ affected: 0 });
+
+      await expect(
+        closingRepository.cancel('ORD-7K3M9QX2TV', NOW),
+      ).rejects.toThrow('Variant variant-a has no stock');
+    });
+  });
+
+  it('finds the pending orders past their time limit, oldest first', async () => {
+    const now = new Date('2026-12-29T03:15:00.000Z');
+    const getMany = jest
+      .spyOn(SelectQueryBuilder.prototype, 'getMany')
+      .mockResolvedValue([{ reference: 'ORD-A' }, { reference: 'ORD-B' }]);
+    const dataSource = new DataSource({
+      type: 'postgres',
+      entities: [OrderEntity, TransactionEntity],
+    });
+    await dataSource['buildMetadatas']();
+
+    await expect(
+      new TypeOrmOrderRepository(dataSource).findExpired(50, now),
+    ).resolves.toEqual(['ORD-A', 'ORD-B']);
+
+    const [builder] = getMany.mock
+      .contexts as SelectQueryBuilder<OrderEntity>[];
+    const [sql, parameters] = builder.getQueryAndParameters();
+
+    expect(parameters).toEqual(['PENDING', now, 'PENDING']);
+    expect(sql).toContain('NOT EXISTS');
+    expect(sql).toMatch(/ORDER BY "placed"."expires_at" ASC LIMIT 50$/);
+    getMany.mockRestore();
   });
 });

@@ -5,6 +5,7 @@ import { IdempotencyKeyReusedError } from './idempotency-key-reused.error';
 import { InsufficientStockError } from './insufficient-stock.error';
 import { InvalidCustomerNameError } from './invalid-customer-name.error';
 import { InvalidDocumentError } from './invalid-document.error';
+import { OrderNotCancellableError } from './order-not-cancellable.error';
 import { OrderNotPayableError } from './order-not-payable.error';
 import { PaymentAlreadySentError } from './payment-already-sent.error';
 import { PaymentGatewayUnavailableError } from './payment-gateway-unavailable.error';
@@ -43,6 +44,12 @@ describe('order errors', () => {
       code: 'ORDER.INSUFFICIENT_STOCK',
       kind: 'conflict',
       message: 'Not enough units of Tenis Retro 74, size 39',
+    },
+    {
+      error: new OrderNotCancellableError(),
+      code: 'ORDER.NOT_CANCELLABLE',
+      kind: 'conflict',
+      message: 'The order is already paid or expired',
     },
     {
       error: new DuplicateOrderError(),

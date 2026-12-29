@@ -4,8 +4,11 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { setupApp } from '../../../../app.setup';
 import { err, ok } from '../../../../shared/domain/result';
+import { CancelOrderUseCase } from '../../application/use-cases/cancel-order.use-case';
 import { CreateOrderUseCase } from '../../application/use-cases/create-order.use-case';
 import { InsufficientStockError } from '../../domain/errors/insufficient-stock.error';
+import { PaymentInProgressError } from '../../domain/errors/payment-in-progress.error';
+import { OrderReservation } from '../../domain/order-reservation';
 import { OrderAccessToken } from './order-access-token';
 import { OrdersController } from './orders.controller';
 
@@ -48,6 +51,7 @@ const RESPONSE = {
 
 describe('OrdersController', () => {
   const createOrder = { execute: jest.fn() };
+  const cancelOrder = { execute: jest.fn() };
   let app: INestApplication<App>;
 
   beforeAll(async () => {
@@ -55,6 +59,7 @@ describe('OrdersController', () => {
       controllers: [OrdersController],
       providers: [
         { provide: CreateOrderUseCase, useValue: createOrder },
+        { provide: CancelOrderUseCase, useValue: cancelOrder },
         { provide: OrderAccessToken, useValue: ACCESS_TOKEN },
       ],
     }).compile();
@@ -255,5 +260,50 @@ describe('OrdersController', () => {
       ...BODY,
       items: [ITEM, { variantId: OTHER_VARIANT_ID, quantity: 10 }],
     }).expect(201);
+  });
+
+  describe('cancellation', () => {
+    beforeEach(() => {
+      cancelOrder.execute.mockReset().mockResolvedValue(
+        ok(
+          new OrderReservation({
+            reference: RESPONSE.reference,
+            status: 'CANCELLED',
+            expiresAt: new Date(RESPONSE.expiresAt),
+            hasPaymentInProcess: false,
+          }),
+        ),
+      );
+    });
+
+    function cancel(token = RESPONSE.accessToken) {
+      return request(app.getHttpServer())
+        .post(`/api/v1/orders/${RESPONSE.reference}/cancellation`)
+        .set('Authorization', `Bearer ${token}`);
+    }
+
+    it('answers 200 with the number and the status, and nothing else', async () => {
+      const response = await cancel().expect(200);
+
+      expect(response.body).toEqual({
+        reference: RESPONSE.reference,
+        status: 'CANCELLED',
+      });
+      expect(cancelOrder.execute).toHaveBeenCalledWith(RESPONSE.reference);
+    });
+
+    it('answers the error of the use case', async () => {
+      cancelOrder.execute.mockResolvedValue(err(new PaymentInProgressError()));
+
+      const response = await cancel().expect(409);
+
+      expect(response.body.errorCode).toBe('PAYMENT.IN_PROGRESS');
+    });
+
+    it('answers 401 with the token of another order', async () => {
+      await cancel(ACCESS_TOKEN.sign('ORD-0000000000')).expect(401);
+
+      expect(cancelOrder.execute).not.toHaveBeenCalled();
+    });
   });
 });

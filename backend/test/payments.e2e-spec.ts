@@ -7,8 +7,10 @@ import { DataSource } from 'typeorm';
 import { AppModule } from './../src/app.module';
 import { setupApp } from './../src/app.setup';
 import { PAYMENT_GATEWAY } from './../src/modules/orders/application/ports/payment-gateway';
+import { ExpireOrdersUseCase } from './../src/modules/orders/application/use-cases/expire-orders.use-case';
 import { ResolvePaymentsUseCase } from './../src/modules/orders/application/use-cases/resolve-payments.use-case';
 import { PaymentGatewayUnavailableError } from './../src/modules/orders/domain/errors/payment-gateway-unavailable.error';
+import { ExpireOrdersTask } from './../src/modules/orders/infrastructure/scheduling/expire-orders.task';
 import { ResolvePaymentsTask } from './../src/modules/orders/infrastructure/scheduling/resolve-payments.task';
 import { err, ok } from './../src/shared/domain/result';
 
@@ -48,6 +50,7 @@ describe('Payments (e2e)', () => {
   let app: INestApplication<App>;
   let database: DataSource;
   let resolvePayments: ResolvePaymentsUseCase;
+  let expireOrders: ExpireOrdersUseCase;
   let initialStocks: { id: string; quantity: number }[];
 
   beforeAll(async () => {
@@ -56,6 +59,8 @@ describe('Payments (e2e)', () => {
       .useValue(gateway)
       .overrideProvider(ResolvePaymentsTask)
       .useValue({})
+      .overrideProvider(ExpireOrdersTask)
+      .useValue({})
       .compile();
 
     app = moduleRef.createNestApplication();
@@ -63,6 +68,7 @@ describe('Payments (e2e)', () => {
     await app.init();
     database = app.get(DataSource);
     resolvePayments = app.get(ResolvePaymentsUseCase);
+    expireOrders = app.get(ExpireOrdersUseCase);
     initialStocks = await database.query('SELECT id, quantity FROM stocks');
   });
 
@@ -154,6 +160,12 @@ describe('Payments (e2e)', () => {
       .post(`/api/v1/orders/${order.reference}/transactions`)
       .set('Authorization', `Bearer ${token}`)
       .set('Idempotency-Key', key);
+  }
+
+  function cancel(order: CreatedOrder, token = order.accessToken) {
+    return request(app.getHttpServer())
+      .post(`/api/v1/orders/${order.reference}/cancellation`)
+      .set('Authorization', `Bearer ${token}`);
   }
 
   async function createDeclinedOrder(
@@ -775,6 +787,304 @@ describe('Payments (e2e)', () => {
         );
       },
     );
+
+    describe('cancelled by the customer', () => {
+      const CANCELLED = {
+        transaction: 'CANCELLED',
+        order: 'CANCELLED',
+        delivery: 'CANCELLED',
+        assigned: null,
+      };
+      const RESERVED = [
+        [10, 1],
+        [10, 2],
+      ];
+
+      it('releases its units at once, and they can be bought again', async () => {
+        await database.query('UPDATE stocks SET quantity = 2');
+        const order = await createOrder(TWO_SIZES);
+        expect((await requestOrder(TWO_SIZES)).status).toBe(409);
+
+        const { body } = await cancel(order).expect(200);
+
+        expect(body).toEqual({
+          reference: order.reference,
+          status: 'CANCELLED',
+        });
+        expect(await readPurchase(order)).toEqual(CANCELLED);
+        expect(await readStock()).toEqual([
+          [2, 0],
+          [2, 0],
+        ]);
+        expect((await requestOrder(TWO_SIZES)).status).toBe(201);
+      });
+
+      it('releases its units once with simultaneous and repeated requests', async () => {
+        await createOrder(TWO_SIZES);
+        const order = await createOrder(TWO_SIZES);
+
+        const responses = await Promise.all(
+          Array.from({ length: 10 }, () => cancel(order)),
+        );
+        await cancel(order).expect(200);
+
+        expect(responses.map(({ status }) => status)).toEqual(
+          Array(10).fill(200),
+        );
+        expect(await readStock()).toEqual(RESERVED);
+      });
+
+      it('keeps the result of a declined payment', async () => {
+        const order = await createDeclinedOrder(TWO_SIZES);
+        const { body } = await retry(order).expect(201);
+
+        await cancel(order).expect(200);
+
+        expect((await find(order)).body.status).toBe('DECLINED');
+        expect(
+          (await find({ ...order, transaction: body })).body,
+        ).toMatchObject({
+          status: 'CANCELLED',
+          orderStatus: 'CANCELLED',
+          finalizedAt: expect.any(String),
+        });
+      });
+
+      it('cannot be paid or retried', async () => {
+        const order = await createOrder(TWO_SIZES);
+        await cancel(order).expect(200);
+
+        const paid = await pay(order).expect(409);
+        const retried = await retry(order).expect(409);
+
+        expect(paid.body.errorCode).toBe('PAYMENT.ORDER_NOT_PAYABLE');
+        expect(retried.body.errorCode).toBe('PAYMENT.ORDER_NOT_PAYABLE');
+        expect(gateway.charge).not.toHaveBeenCalled();
+      });
+
+      it('is rejected while a payment is in process', async () => {
+        const order = await createOrder(TWO_SIZES);
+        await pay(order).expect(200);
+
+        const { body } = await cancel(order).expect(409);
+
+        expect(body.errorCode).toBe('PAYMENT.IN_PROGRESS');
+        expect(await readPurchase(order)).toMatchObject({
+          transaction: 'PENDING',
+          order: 'PENDING',
+          delivery: 'PENDING',
+        });
+        expect(await readStock()).toEqual(RESERVED);
+      });
+
+      it('is rejected when the order is paid', async () => {
+        gateway.charge.mockResolvedValue(ok(APPROVED));
+        const order = await createOrder(TWO_SIZES);
+        await pay(order).expect(200);
+
+        const { body } = await cancel(order).expect(409);
+
+        expect(body.errorCode).toBe('ORDER.NOT_CANCELLABLE');
+        expect(await readPurchase(order)).toMatchObject({
+          order: 'PAID',
+          delivery: 'ASSIGNED',
+        });
+        expect(await readStock()).toEqual([
+          [9, 0],
+          [8, 0],
+        ]);
+      });
+
+      it('is either cancelled or charged when both arrive at once', async () => {
+        for (let round = 0; round < 10; round += 1) {
+          gateway.charge.mockClear();
+          const order = await createOrder(TWO_SIZES);
+
+          const [cancelled, paid] = await Promise.all([
+            cancel(order),
+            pay(order),
+          ]);
+
+          expect(new Set([cancelled.status, paid.status])).toEqual(
+            new Set([200, 409]),
+          );
+          expect(gateway.charge).toHaveBeenCalledTimes(
+            paid.status === 200 ? 1 : 0,
+          );
+          await database.query(
+            'TRUNCATE transactions, deliveries, order_items, orders',
+          );
+          await database.query('UPDATE stocks SET reserved_quantity = 0');
+        }
+      });
+
+      it('changes nothing when one of its changes fails', async () => {
+        const order = await createOrder(TWO_SIZES);
+        await database.query(
+          `UPDATE stocks SET reserved_quantity = 0 FROM product_variants
+            WHERE product_variants.id = product_variant_id
+              AND product_variants.id = (SELECT max(product_variant_id::text)::uuid
+                                           FROM order_items)`,
+        );
+        const stock = await readStock();
+        jest.spyOn(Logger.prototype, 'error').mockReturnValue();
+
+        await cancel(order).expect(500);
+
+        expect(await readPurchase(order)).toEqual({
+          transaction: 'PENDING',
+          order: 'PENDING',
+          delivery: 'PENDING',
+          assigned: null,
+        });
+        expect(await readStock()).toEqual(stock);
+      });
+
+      it('answers 401 without the token of the order', async () => {
+        const order = await createOrder(TWO_SIZES);
+        const other = await createOrder();
+
+        await cancel(order, other.accessToken).expect(401);
+        await cancel(order, '').expect(401);
+        expect(await readPurchase(order)).toMatchObject({ order: 'PENDING' });
+      });
+    });
+
+    describe('past its time limit', () => {
+      const EXPIRED = {
+        transaction: 'CANCELLED',
+        order: 'EXPIRED',
+        delivery: 'CANCELLED',
+        assigned: null,
+      };
+      const RESERVED = [
+        [10, 1],
+        [10, 2],
+      ];
+      const RELEASED = [
+        [10, 0],
+        [10, 0],
+      ];
+
+      async function passTimeLimit({ reference }: CreatedOrder) {
+        await database.query(
+          `UPDATE orders SET created_at = now() - interval '1 hour',
+                             expires_at = now() - interval '1 minute'
+            WHERE reference = $1`,
+          [reference],
+        );
+      }
+
+      it('expires and releases its units, and the others stay as they are', async () => {
+        const order = await createOrder(TWO_SIZES);
+        const onTime = await createOrder(TWO_SIZES);
+        await passTimeLimit(order);
+
+        await expect(expireOrders.execute()).resolves.toEqual([]);
+
+        expect(await readPurchase(order)).toEqual(EXPIRED);
+        expect(await readPurchase(onTime)).toMatchObject({ order: 'PENDING' });
+        expect(await readStock()).toEqual(RESERVED);
+
+        const { body } = await cancel(order).expect(409);
+        expect(body.errorCode).toBe('ORDER.NOT_CANCELLABLE');
+      });
+
+      it('releases its units once with simultaneous runs', async () => {
+        const order = await createOrder(TWO_SIZES);
+        await createOrder(TWO_SIZES);
+        await passTimeLimit(order);
+
+        await Promise.all(
+          Array.from({ length: 10 }, () => expireOrders.execute()),
+        );
+        await expireOrders.execute();
+
+        expect(await readStock()).toEqual(RESERVED);
+      });
+
+      it('expires after a declined payment, and keeps its result', async () => {
+        const order = await createDeclinedOrder(TWO_SIZES);
+        await passTimeLimit(order);
+
+        await expireOrders.execute();
+
+        expect(await readPurchase(order)).toEqual({
+          ...EXPIRED,
+          transaction: 'DECLINED',
+        });
+        expect(await readStock()).toEqual(RELEASED);
+      });
+
+      it('waits for the result of a payment in process', async () => {
+        const order = await createOrder(TWO_SIZES);
+        await pay(order).expect(200);
+        await passTimeLimit(order);
+
+        await expireOrders.execute();
+
+        expect(await readPurchase(order)).toMatchObject({
+          transaction: 'PENDING',
+          order: 'PENDING',
+        });
+        expect(await readStock()).toEqual(RESERVED);
+
+        gateway.findById.mockResolvedValue(
+          ok({ ...PENDING, status: 'DECLINED' }),
+        );
+        await resolvePayments.execute();
+        await expireOrders.execute();
+
+        expect(await readPurchase(order)).toMatchObject({ order: 'EXPIRED' });
+        expect(await readStock()).toEqual(RELEASED);
+      });
+
+      it('does not change a paid order', async () => {
+        gateway.charge.mockResolvedValue(ok(APPROVED));
+        const order = await createOrder(TWO_SIZES);
+        await pay(order).expect(200);
+        await passTimeLimit(order);
+
+        await expireOrders.execute();
+
+        expect(await readPurchase(order)).toMatchObject({
+          order: 'PAID',
+          delivery: 'ASSIGNED',
+        });
+      });
+
+      it('changes nothing when it fails, and the other orders expire', async () => {
+        const failed = await createOrder([{ sku: 'TEN-001-40', quantity: 1 }]);
+        const order = await createOrder([{ sku: 'TEN-001-41', quantity: 2 }]);
+        await passTimeLimit(failed);
+        await passTimeLimit(order);
+        const reserve = (units: number) =>
+          database.query(
+            `UPDATE stocks SET reserved_quantity = $1 FROM product_variants
+              WHERE product_variants.id = product_variant_id
+                AND sku = 'TEN-001-40'`,
+            [units],
+          );
+        await reserve(0);
+
+        await expect(expireOrders.execute()).resolves.toEqual([
+          { orderReference: failed.reference, cause: expect.any(Error) },
+        ]);
+        expect(await readPurchase(failed)).toEqual({
+          transaction: 'PENDING',
+          order: 'PENDING',
+          delivery: 'PENDING',
+          assigned: null,
+        });
+        expect(await readPurchase(order)).toEqual(EXPIRED);
+
+        await reserve(1);
+        await expireOrders.execute();
+
+        expect(await readPurchase(failed)).toEqual(EXPIRED);
+        expect(await readStock()).toEqual(RELEASED);
+      });
+    });
 
     it('closes when the approval arrives after the time limit', async () => {
       const order = await createOrder(TWO_SIZES);

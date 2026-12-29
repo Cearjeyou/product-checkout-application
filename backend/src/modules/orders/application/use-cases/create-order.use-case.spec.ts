@@ -61,7 +61,13 @@ describe('CreateOrderUseCase', () => {
     [string, Date]
   >();
   const useCase = new CreateOrderUseCase(
-    { findByIdempotencyKey, create },
+    {
+      findByIdempotencyKey,
+      create,
+      cancel: jest.fn(),
+      findExpired: jest.fn(),
+      expire: jest.fn(),
+    },
     { findSellableByIds },
     { findByCityId },
     {

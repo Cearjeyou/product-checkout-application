@@ -247,7 +247,7 @@ Table transactions {
   order_id uuid [not null]
   reference text [not null, note: 'Número de transacción que ve el cliente. CHECK chk_transactions_reference_format: mayúsculas, dígitos y guiones']
   idempotency_key uuid [not null, note: 'La genera el frontend por cada intento de pago']
-  status text [not null, note: 'Lista validada en el código: PENDING, APPROVED, DECLINED, ERROR']
+  status text [not null, note: 'Lista validada en el código: PENDING, APPROVED, DECLINED, ERROR, CANCELLED']
   amount_in_cents bigint [not null, note: 'Monto enviado a cobrar. CHECK chk_transactions_amount_positive: mayor que cero']
   currency varchar(3) [not null, note: 'ISO 4217. CHECK chk_transactions_currency_format: tres letras mayúsculas']
   installments smallint [note: 'CHECK chk_transactions_installments_positive: mayor o igual a 1']

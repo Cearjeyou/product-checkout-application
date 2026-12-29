@@ -36,7 +36,7 @@ describe('Payment', () => {
 
     it.each<[string, Partial<PaymentProps>]>([
       ['was already sent', { submittedAt: secondsAgo(1) }],
-      ['has a result', { status: 'DECLINED' }],
+      ['has a result', { status: 'DECLINED', submittedAt: secondsAgo(1) }],
     ])('is rejected when the transaction %s', (_case, changes) => {
       expect(paymentWith(changes).send(1, NOW)).toMatchObject({
         error: { code: 'PAYMENT.ALREADY_SENT' },
