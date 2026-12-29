@@ -20,7 +20,7 @@ export interface PaymentRepository {
     installments: number,
     now: Date,
   ): Promise<Result<Payment, SendPaymentError>>;
-  saveResult(payment: Payment): Promise<void>;
+  saveResult(payment: Payment): Promise<Payment>;
 }
 
 export const PAYMENT_REPOSITORY = Symbol('PaymentRepository');

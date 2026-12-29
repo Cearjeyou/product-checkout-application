@@ -63,7 +63,8 @@ When a task says how to test, follow it. When it says nothing, cover the behavio
 
 - Only `HttpPaymentGateway` calls the payment gateway. An Axios error carries the private key: never log it or let it out of that class.
 - A charge without an answer is not a failed charge. The transaction stays `PENDING` until the gateway confirms that the payment does not exist.
-- A write that depends on the state of an order locks its row first, as `TypeOrmPaymentRepository.send` does.
+- A write that depends on the state of an order locks its row first, as `TypeOrmPaymentRepository.send` does. It changes `stocks` last, sorted by variant id.
+- Only `PaymentRepository.saveResult` stores the result of a payment: it also closes the order, and it ignores a transaction that already has a result.
 - A route under `orders/:orderReference` uses `OrderAccessGuard`.
 - A test never calls the gateway. An end-to-end spec replaces `PAYMENT_GATEWAY` and `ResolvePaymentsTask`, as `payments.e2e-spec.ts` does.
 

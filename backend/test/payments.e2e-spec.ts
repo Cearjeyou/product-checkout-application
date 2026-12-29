@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { INestApplication } from '@nestjs/common';
+import { INestApplication, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types';
@@ -27,6 +27,12 @@ const BODY = {
   personalDataAuthToken: 'example-personal-auth',
 };
 
+const ONE_UNIT = [{ sku: 'TEN-001-40', quantity: 1 }];
+const TWO_SIZES = [
+  { sku: 'TEN-001-40', quantity: 1 },
+  { sku: 'TEN-001-41', quantity: 2 },
+];
+
 interface CreatedOrder {
   reference: string;
   accessToken: string;
@@ -42,6 +48,7 @@ describe('Payments (e2e)', () => {
   let app: INestApplication<App>;
   let database: DataSource;
   let resolvePayments: ResolvePaymentsUseCase;
+  let initialStocks: { id: string; quantity: number }[];
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
@@ -56,6 +63,7 @@ describe('Payments (e2e)', () => {
     await app.init();
     database = app.get(DataSource);
     resolvePayments = app.get(ResolvePaymentsUseCase);
+    initialStocks = await database.query('SELECT id, quantity FROM stocks');
   });
 
   beforeEach(() => {
@@ -67,23 +75,35 @@ describe('Payments (e2e)', () => {
     await database.query(
       'TRUNCATE transactions, deliveries, order_items, orders, customers',
     );
-    await database.query('UPDATE stocks SET reserved_quantity = 0');
+    await database.query(
+      `UPDATE stocks SET quantity = initial.quantity, reserved_quantity = 0
+         FROM jsonb_to_recordset($1::jsonb) AS initial (id uuid, quantity integer)
+        WHERE stocks.id = initial.id`,
+      [JSON.stringify(initialStocks)],
+    );
   });
 
   afterAll(async () => {
     await app.close();
   });
 
-  async function createOrder(): Promise<CreatedOrder> {
-    const [ids] = await database.query(
-      `SELECT (SELECT id FROM product_variants WHERE sku = 'TEN-001-40') AS variant,
-              (SELECT id FROM cities WHERE code = '05001') AS city`,
+  async function requestOrder(lines = ONE_UNIT) {
+    const variants: { id: string; sku: string }[] = await database.query(
+      'SELECT id, sku FROM product_variants WHERE sku = ANY($1)',
+      [lines.map(({ sku }) => sku)],
     );
-    const { body } = await request(app.getHttpServer())
+    const [city] = await database.query(
+      "SELECT id FROM cities WHERE code = '05001'",
+    );
+
+    return request(app.getHttpServer())
       .post('/api/v1/orders')
       .set('Idempotency-Key', randomUUID())
       .send({
-        items: [{ variantId: ids.variant, quantity: 1 }],
+        items: lines.map(({ sku, quantity }) => ({
+          variantId: variants.find((variant) => variant.sku === sku)?.id,
+          quantity,
+        })),
         customer: {
           documentType: 'CC',
           documentNumber: '1020304050',
@@ -92,10 +112,15 @@ describe('Payments (e2e)', () => {
           email: 'ana@example.com',
           phone: '+573001234567',
         },
-        delivery: { cityId: ids.city, addressLine: 'Calle 10 # 20-30' },
+        delivery: { cityId: city.id, addressLine: 'Calle 10 # 20-30' },
         termsAccepted: true,
-      })
-      .expect(201);
+      });
+  }
+
+  async function createOrder(lines = ONE_UNIT): Promise<CreatedOrder> {
+    const { status, body } = await requestOrder(lines);
+
+    expect(status).toBe(201);
 
     return body;
   }
@@ -131,6 +156,7 @@ describe('Payments (e2e)', () => {
     expect(notSent.body).toEqual({
       reference: order.transaction.reference,
       status: 'PENDING',
+      orderStatus: 'PENDING',
       amountInCents: 47090000,
       currency: 'COP',
       installments: null,
@@ -166,6 +192,7 @@ describe('Payments (e2e)', () => {
     expect(approved.body).toEqual({
       ...pending,
       status: 'APPROVED',
+      orderStatus: 'PAID',
       finalizedAt: expect.any(String),
     });
   });
@@ -295,6 +322,258 @@ describe('Payments (e2e)', () => {
 
     expect(response.body.errorCode).toBe('PAYMENT.ORDER_NOT_PAYABLE');
     expect(gateway.charge).not.toHaveBeenCalled();
+  });
+
+  describe('the purchase', () => {
+    const APPROVED = { ...PENDING, status: 'APPROVED' };
+
+    async function readPurchase({ reference }: CreatedOrder) {
+      const [purchase] = await database.query(
+        `SELECT transactions.status AS transaction, orders.status AS order,
+                deliveries.status AS delivery,
+                deliveries.assigned_at = transactions.finalized_at AS assigned
+           FROM orders
+           JOIN transactions ON transactions.order_id = orders.id
+           JOIN deliveries ON deliveries.order_id = orders.id
+          WHERE orders.reference = $1`,
+        [reference],
+      );
+
+      return purchase;
+    }
+
+    async function readStock() {
+      const rows = await database.query(
+        `SELECT sku, quantity, reserved_quantity AS reserved
+           FROM stocks JOIN product_variants
+             ON product_variants.id = stocks.product_variant_id
+          WHERE sku IN ('TEN-001-40', 'TEN-001-41')
+          ORDER BY sku`,
+      );
+
+      return rows.map(({ quantity, reserved }: Record<string, number>) => [
+        quantity,
+        reserved,
+      ]);
+    }
+
+    beforeEach(async () => {
+      await database.query(
+        `UPDATE stocks SET quantity = 10 FROM product_variants
+          WHERE product_variants.id = stocks.product_variant_id
+            AND sku IN ('TEN-001-40', 'TEN-001-41')`,
+      );
+    });
+
+    it('closes with an approved payment', async () => {
+      const order = await createOrder(TWO_SIZES);
+      await pay(order).expect(200);
+
+      expect(await readPurchase(order)).toEqual({
+        transaction: 'PENDING',
+        order: 'PENDING',
+        delivery: 'PENDING',
+        assigned: null,
+      });
+      expect(await readStock()).toEqual([
+        [10, 1],
+        [10, 2],
+      ]);
+
+      gateway.findById.mockResolvedValue(ok(APPROVED));
+      await resolvePayments.execute();
+
+      expect(await readPurchase(order)).toEqual({
+        transaction: 'APPROVED',
+        order: 'PAID',
+        delivery: 'ASSIGNED',
+        assigned: true,
+      });
+      expect(await readStock()).toEqual([
+        [9, 0],
+        [8, 0],
+      ]);
+    });
+
+    it('closes when the charge itself answers the approval', async () => {
+      gateway.charge.mockResolvedValue(ok(APPROVED));
+      const order = await createOrder(TWO_SIZES);
+
+      const { body } = await pay(order).expect(200);
+
+      expect(body).toMatchObject({ status: 'APPROVED', orderStatus: 'PAID' });
+      expect(await readPurchase(order)).toMatchObject({ order: 'PAID' });
+      expect(await readStock()).toEqual([
+        [9, 0],
+        [8, 0],
+      ]);
+    });
+
+    it.each(['DECLINED', 'ERROR'])(
+      'stays open with its units reserved when the payment ends in %s',
+      async (status) => {
+        const order = await createOrder(TWO_SIZES);
+        await pay(order).expect(200);
+        gateway.findById.mockResolvedValue(ok({ ...PENDING, status }));
+
+        await resolvePayments.execute();
+
+        expect(await readPurchase(order)).toEqual({
+          transaction: status,
+          order: 'PENDING',
+          delivery: 'PENDING',
+          assigned: null,
+        });
+        expect(await readStock()).toEqual([
+          [10, 1],
+          [10, 2],
+        ]);
+      },
+    );
+
+    it('moves the stock once when the same result arrives many times', async () => {
+      const logged = jest.spyOn(Logger.prototype, 'error').mockReturnValue();
+      const order = await createOrder(TWO_SIZES);
+      await pay(order).expect(200);
+      gateway.findById.mockResolvedValue(ok(APPROVED));
+
+      await Promise.all(
+        Array.from({ length: 10 }, () => resolvePayments.execute()),
+      );
+      await resolvePayments.execute();
+
+      expect(gateway.findById.mock.calls.length).toBeGreaterThan(1);
+      expect(logged).not.toHaveBeenCalled();
+      expect(await readStock()).toEqual([
+        [9, 0],
+        [8, 0],
+      ]);
+    });
+
+    it('sells only the units there are to simultaneous buyers', async () => {
+      await database.query('UPDATE stocks SET quantity = 3');
+      gateway.charge.mockImplementation(({ reference }) =>
+        Promise.resolve(ok({ ...PENDING, id: reference })),
+      );
+      gateway.findById.mockImplementation((id) =>
+        Promise.resolve(ok({ ...APPROVED, id })),
+      );
+      const lines = [
+        { sku: 'TEN-001-40', quantity: 1 },
+        { sku: 'TEN-001-41', quantity: 1 },
+      ];
+
+      const responses = await Promise.all(
+        Array.from({ length: 8 }, (_, index) =>
+          requestOrder(index % 2 ? lines : lines.toReversed()),
+        ),
+      );
+      const orders: CreatedOrder[] = responses
+        .filter(({ status }) => status === 201)
+        .map(({ body }) => body);
+
+      expect(orders).toHaveLength(3);
+
+      await Promise.all(orders.map((order) => pay(order).expect(200)));
+      await Promise.all([resolvePayments.execute(), resolvePayments.execute()]);
+
+      for (const order of orders) {
+        expect(await readPurchase(order)).toMatchObject({ order: 'PAID' });
+      }
+
+      expect(await readStock()).toEqual([
+        [0, 0],
+        [0, 0],
+      ]);
+      expect((await requestOrder()).status).toBe(409);
+    });
+
+    it('changes nothing when one of its changes fails, and closes later', async () => {
+      const order = await createOrder(TWO_SIZES);
+      await pay(order).expect(200);
+      gateway.findById.mockResolvedValue(ok(APPROVED));
+      const [last] = await database.query(
+        `SELECT id, reserved_quantity FROM stocks WHERE reserved_quantity > 0
+          ORDER BY product_variant_id DESC LIMIT 1`,
+      );
+      const reserve = (units: number) =>
+        database.query(
+          'UPDATE stocks SET reserved_quantity = $1 WHERE id = $2',
+          [units, last.id],
+        );
+      await reserve(0);
+      const stock = await readStock();
+
+      await expect(resolvePayments.execute()).rejects.toThrow(
+        'chk_stocks_reserved_within_quantity',
+      );
+
+      expect(await readPurchase(order)).toEqual({
+        transaction: 'PENDING',
+        order: 'PENDING',
+        delivery: 'PENDING',
+        assigned: null,
+      });
+      expect(await readStock()).toEqual(stock);
+
+      await reserve(last.reserved_quantity);
+      await resolvePayments.execute();
+
+      expect(await readPurchase(order)).toMatchObject({ order: 'PAID' });
+      expect(await readStock()).toEqual([
+        [9, 0],
+        [8, 0],
+      ]);
+    });
+
+    it.each(['EXPIRED', 'CANCELLED'])(
+      'does not come back when the payment is approved with the order %s',
+      async (status) => {
+        const logged = jest.spyOn(Logger.prototype, 'error').mockReturnValue();
+        const order = await createOrder(TWO_SIZES);
+        await pay(order).expect(200);
+        await database.query('UPDATE orders SET status = $1', [status]);
+        await database.query("UPDATE deliveries SET status = 'CANCELLED'");
+        await database.query('UPDATE stocks SET reserved_quantity = 0');
+        gateway.findById.mockResolvedValue(ok(APPROVED));
+
+        await resolvePayments.execute();
+
+        expect(await readPurchase(order)).toEqual({
+          transaction: 'APPROVED',
+          order: status,
+          delivery: 'CANCELLED',
+          assigned: null,
+        });
+        expect((await find(order)).body).toMatchObject({
+          status: 'APPROVED',
+          orderStatus: status,
+        });
+        expect(await readStock()).toEqual([
+          [10, 0],
+          [10, 0],
+        ]);
+        expect(logged).toHaveBeenCalledWith(
+          `Payment ${order.transaction.reference} was approved but its order ${order.reference} is ${status}: it needs a refund`,
+        );
+      },
+    );
+
+    it('closes when the approval arrives after the time limit', async () => {
+      const order = await createOrder(TWO_SIZES);
+      await pay(order).expect(200);
+      await database.query(
+        "UPDATE orders SET expires_at = now(), created_at = now() - interval '1 hour'",
+      );
+      gateway.findById.mockResolvedValue(ok(APPROVED));
+
+      await resolvePayments.execute();
+
+      expect(await readPurchase(order)).toMatchObject({
+        order: 'PAID',
+        delivery: 'ASSIGNED',
+      });
+    });
   });
 
   it('answers 401 with the token of another order', async () => {

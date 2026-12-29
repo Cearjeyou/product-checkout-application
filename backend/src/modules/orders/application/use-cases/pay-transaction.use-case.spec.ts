@@ -15,6 +15,7 @@ const COMMAND = {
 
 const SENT = new Payment({
   order: {
+    reference: 'ORD-7K3M9QX2TV',
     status: 'PENDING',
     expiresAt: new Date('2026-12-29T03:15:00.000Z'),
     customerEmail: 'ana@example.com',
@@ -44,6 +45,9 @@ describe('PayTransactionUseCase', () => {
   beforeEach(() => {
     jest.resetAllMocks();
     payments.send.mockResolvedValue(ok(SENT));
+    payments.saveResult.mockImplementation((payment) =>
+      Promise.resolve(payment),
+    );
     gateway.charge.mockResolvedValue(
       ok({ id: 'gateway-1', status: 'PENDING', gatewayStatus: 'PENDING' }),
     );
@@ -74,7 +78,7 @@ describe('PayTransactionUseCase', () => {
     });
   });
 
-  it('stores and answers what the gateway said', async () => {
+  it('stores what the gateway said', async () => {
     const result = await useCase.execute(COMMAND);
 
     expect(result).toMatchObject({
@@ -83,6 +87,13 @@ describe('PayTransactionUseCase', () => {
     expect(payments.saveResult).toHaveBeenCalledWith(
       (result as { value?: Payment }).value,
     );
+  });
+
+  it('answers the payment as it was stored', async () => {
+    const stored = SENT.withOrderStatus('PAID');
+    payments.saveResult.mockResolvedValue(stored);
+
+    await expect(useCase.execute(COMMAND)).resolves.toEqual(ok(stored));
   });
 
   it('does not charge when the transaction cannot be sent', async () => {
