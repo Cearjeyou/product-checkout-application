@@ -1,0 +1,60 @@
+import { DomainError } from '../../../../shared/domain/domain-error';
+import { CityNotFoundError } from './city-not-found.error';
+import { DuplicateOrderError } from './duplicate-order.error';
+import { IdempotencyKeyReusedError } from './idempotency-key-reused.error';
+import { InsufficientStockError } from './insufficient-stock.error';
+import { InvalidCustomerNameError } from './invalid-customer-name.error';
+import { InvalidDocumentError } from './invalid-document.error';
+import { VariantNotFoundError } from './variant-not-found.error';
+
+describe('order errors', () => {
+  it.each([
+    {
+      error: new InvalidDocumentError('The document is not valid'),
+      code: 'ORDER.INVALID_DOCUMENT',
+      kind: 'invalid',
+      message: 'The document is not valid',
+    },
+    {
+      error: new InvalidCustomerNameError('The name is not valid'),
+      code: 'ORDER.INVALID_CUSTOMER_NAME',
+      kind: 'invalid',
+      message: 'The name is not valid',
+    },
+    {
+      error: new VariantNotFoundError('variant-1'),
+      code: 'ORDER.VARIANT_NOT_FOUND',
+      kind: 'not_found',
+      message: 'Product variant variant-1 not found',
+    },
+    {
+      error: new CityNotFoundError(),
+      code: 'ORDER.CITY_NOT_FOUND',
+      kind: 'not_found',
+      message: 'City not found',
+    },
+    {
+      error: new InsufficientStockError('Tenis Retro 74', '39'),
+      code: 'ORDER.INSUFFICIENT_STOCK',
+      kind: 'conflict',
+      message: 'Not enough units of Tenis Retro 74, size 39',
+    },
+    {
+      error: new DuplicateOrderError(),
+      code: 'ORDER.DUPLICATE',
+      kind: 'conflict',
+      message: 'An order with this idempotency key already exists',
+    },
+    {
+      error: new IdempotencyKeyReusedError(),
+      code: 'ORDER.IDEMPOTENCY_KEY_REUSED',
+      kind: 'unprocessable',
+      message: 'The idempotency key was already used with a different order',
+    },
+  ])('$code has its kind and its message', ({ error, code, kind, message }) => {
+    expect(error).toBeInstanceOf(DomainError);
+    expect(error.code).toBe(code);
+    expect(error.kind).toBe(kind);
+    expect(error.message).toBe(message);
+  });
+});

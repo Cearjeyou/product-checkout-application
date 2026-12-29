@@ -10,6 +10,7 @@ export const envSchema = z.object({
   PRODUCT_IMAGES_BASE_URL: z
     .url({ protocol: /^https?$/ })
     .transform((url) => url.replace(/\/+$/, '')),
+  ORDER_EXPIRATION_MINUTES: z.coerce.number().int().min(1),
 });
 
 export type Env = z.infer<typeof envSchema>;

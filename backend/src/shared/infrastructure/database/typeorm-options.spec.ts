@@ -10,6 +10,7 @@ const env: Env = {
   DB_USER: 'api',
   DB_PASSWORD: 'example',
   PRODUCT_IMAGES_BASE_URL: 'https://images.example.com',
+  ORDER_EXPIRATION_MINUTES: 15,
 };
 
 const config = {

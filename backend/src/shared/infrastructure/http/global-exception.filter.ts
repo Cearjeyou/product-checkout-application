@@ -1,5 +1,6 @@
 import {
   ArgumentsHost,
+  BadRequestException,
   Catch,
   ConflictException,
   HttpException,
@@ -7,6 +8,7 @@ import {
   InternalServerErrorException,
   Logger,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { BaseExceptionFilter } from '@nestjs/core';
 import type { Request } from 'express';
@@ -21,6 +23,8 @@ type HttpExceptionClass = new (
 const EXCEPTION_BY_KIND: Record<DomainErrorKind, HttpExceptionClass> = {
   [DomainErrorKind.NotFound]: NotFoundException,
   [DomainErrorKind.Conflict]: ConflictException,
+  [DomainErrorKind.Invalid]: BadRequestException,
+  [DomainErrorKind.Unprocessable]: UnprocessableEntityException,
 };
 
 @Catch()

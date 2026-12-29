@@ -11,6 +11,7 @@ const database = {
 const environment = {
   ...database,
   PRODUCT_IMAGES_BASE_URL: 'https://images.example.com',
+  ORDER_EXPIRATION_MINUTES: '15',
 };
 
 const databaseVariables = Object.keys(database);
@@ -56,6 +57,7 @@ describe('envSchema', () => {
         DB_USER: 'api',
         DB_PASSWORD: 'example',
         PRODUCT_IMAGES_BASE_URL: 'https://images.example.com',
+        ORDER_EXPIRATION_MINUTES: 15,
       });
     });
 
@@ -74,6 +76,23 @@ describe('envSchema', () => {
     it.each(['abc', '0', '65536', '54.32'])('rejects the port %j', (value) => {
       expect(
         envSchema.safeParse({ ...environment, DB_PORT: value }).success,
+      ).toBe(false);
+    });
+  });
+
+  describe('ORDER_EXPIRATION_MINUTES', () => {
+    it('is required', () => {
+      const result = envSchema.safeParse(without('ORDER_EXPIRATION_MINUTES'));
+
+      expect(result.error?.issues.map((issue) => issue.path)).toEqual([
+        ['ORDER_EXPIRATION_MINUTES'],
+      ]);
+    });
+
+    it.each(['abc', '', '0', '-5', '7.5'])('rejects %j', (value) => {
+      expect(
+        envSchema.safeParse({ ...environment, ORDER_EXPIRATION_MINUTES: value })
+          .success,
       ).toBe(false);
     });
   });

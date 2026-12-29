@@ -19,6 +19,9 @@ export class StockEntity {
   @Column({ name: 'reserved_quantity', type: 'integer' })
   reservedQuantity: number;
 
+  @Column({ name: 'updated_at', type: 'timestamptz' })
+  updatedAt: Date;
+
   @OneToOne(() => ProductVariantEntity, (variant) => variant.stock)
   @JoinColumn({ name: 'product_variant_id' })
   variant: Relation<ProductVariantEntity>;
