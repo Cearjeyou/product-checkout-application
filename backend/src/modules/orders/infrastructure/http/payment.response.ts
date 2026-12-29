@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { CardBrand } from '../../domain/card-brand';
+import { OrderStatus } from '../../domain/order-status';
 import { TransactionStatus } from '../../domain/transaction-status';
 
 export class PaymentResponse {
@@ -16,6 +17,13 @@ export class PaymentResponse {
     example: TransactionStatus.Pending,
   })
   status: TransactionStatus;
+
+  @ApiProperty({
+    description: 'Estado de la orden. PAID cuando el pago aprobado la cierra',
+    enum: Object.values(OrderStatus),
+    example: OrderStatus.Pending,
+  })
+  orderStatus: OrderStatus;
 
   @ApiProperty({ description: 'Monto, en centavos', example: 93080000 })
   amountInCents: number;

@@ -156,6 +156,7 @@ describe('Payments (e2e)', () => {
     expect(notSent.body).toEqual({
       reference: order.transaction.reference,
       status: 'PENDING',
+      orderStatus: 'PENDING',
       amountInCents: 47090000,
       currency: 'COP',
       installments: null,
@@ -191,6 +192,7 @@ describe('Payments (e2e)', () => {
     expect(approved.body).toEqual({
       ...pending,
       status: 'APPROVED',
+      orderStatus: 'PAID',
       finalizedAt: expect.any(String),
     });
   });
@@ -397,8 +399,9 @@ describe('Payments (e2e)', () => {
       gateway.charge.mockResolvedValue(ok(APPROVED));
       const order = await createOrder(TWO_SIZES);
 
-      await pay(order).expect(200);
+      const { body } = await pay(order).expect(200);
 
+      expect(body).toMatchObject({ status: 'APPROVED', orderStatus: 'PAID' });
       expect(await readPurchase(order)).toMatchObject({ order: 'PAID' });
       expect(await readStock()).toEqual([
         [9, 0],
@@ -541,6 +544,10 @@ describe('Payments (e2e)', () => {
           order: status,
           delivery: 'CANCELLED',
           assigned: null,
+        });
+        expect((await find(order)).body).toMatchObject({
+          status: 'APPROVED',
+          orderStatus: status,
         });
         expect(await readStock()).toEqual([
           [10, 0],

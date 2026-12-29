@@ -40,6 +40,7 @@ const PAYMENT = {
 const NOT_SENT = {
   reference: TRANSACTION,
   status: 'PENDING',
+  orderStatus: 'PENDING',
   amountInCents: 93080000,
   currency: 'COP',
   installments: null,
@@ -108,6 +109,7 @@ describe('TransactionsController', () => {
         ok(
           new Payment({
             ...PAYMENT,
+            order: { ...PAYMENT.order, status: 'PAID' },
             status: 'APPROVED',
             installments: 3,
             cardBrand: 'VISA',
@@ -123,6 +125,7 @@ describe('TransactionsController', () => {
       expect(response.body).toEqual({
         ...NOT_SENT,
         status: 'APPROVED',
+        orderStatus: 'PAID',
         installments: 3,
         cardBrand: 'VISA',
         cardLastFour: '4242',

@@ -120,7 +120,7 @@ Swagger documenta las rutas en `/api/docs`.
 | Ruta                                                                             | Qué hace                                                                                       |
 | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `POST /api/v1/orders/:orderReference/transactions/:transactionReference/payment` | Envía el pago a la pasarela. Responde 200 con la transacción, en `PENDING` mientras se procesa |
-| `GET /api/v1/orders/:orderReference/transactions/:transactionReference`          | 200 con el estado de la transacción                                                            |
+| `GET /api/v1/orders/:orderReference/transactions/:transactionReference`          | 200 con el estado de la transacción (`status`) y el de su orden (`orderStatus`)                |
 
 Las dos exigen la cabecera `Authorization: Bearer` con el `accessToken` de la orden. La tarjeta no pasa por la API: el pago recibe el token que da la pasarela, las cuotas y los tokens de los dos contratos que aceptó el comprador. Ninguno se guarda.
 
@@ -133,6 +133,14 @@ Las dos exigen la cabecera `Authorization: Bearer` con el `accessToken` de la or
 | 503       | La pasarela no respondió (`PAYMENT.GATEWAY_UNAVAILABLE`)                                                          |
 
 Una tarea pregunta a la pasarela cada 3 segundos por los pagos enviados que no tienen resultado. Si la pasarela no respondió al cobrar, la tarea busca el pago por el número de la transacción: si existe, guarda su estado, y si no aparece a los 2 minutos, la transacción queda en `ERROR`.
+
+El resultado de un pago se guarda junto con lo que cambia en la compra, todo o nada:
+
+| Resultado                                             | Qué cambia                                                                                                                        |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Aprobado                                              | La orden queda `PAID` y la entrega `ASSIGNED`. Las unidades de cada talla salen del inventario y de las reservadas                |
+| Rechazado o con error                                 | Solo la transacción. La orden sigue `PENDING` con sus unidades reservadas                                                         |
+| Aprobado, con la orden vencida, cancelada o ya pagada | Solo la transacción. El log del servidor guarda un error con el número de la transacción y el de la orden, para devolver el cobro |
 
 ## Resultados y errores
 

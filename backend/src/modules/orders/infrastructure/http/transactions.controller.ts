@@ -150,6 +150,7 @@ function toResponse(payment: Payment): PaymentResponse {
   return {
     reference: payment.reference,
     status: payment.status,
+    orderStatus: payment.orderStatus,
     amountInCents: payment.amountInCents,
     currency: payment.currency,
     installments: payment.installments ?? null,
