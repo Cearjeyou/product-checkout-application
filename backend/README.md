@@ -34,15 +34,16 @@ La API toma su configuración de las variables de entorno y del archivo `.env` d
 cp .env.example .env
 ```
 
-| Variable                  | Obligatoria | Valor por defecto | Qué es                                                        |
-| ------------------------- | ----------- | ----------------- | ------------------------------------------------------------- |
-| `PORT`                    | No          | `3000`            | Puerto en el que escucha la API                               |
-| `DB_HOST`                 | Sí          |                   | Host del servidor de PostgreSQL                               |
-| `DB_PORT`                 | Sí          |                   | Puerto del servidor de PostgreSQL                             |
-| `DB_NAME`                 | Sí          |                   | Nombre de la base de datos                                    |
-| `DB_USER`                 | Sí          |                   | Usuario con el que se conecta la API                          |
-| `DB_PASSWORD`             | Sí          |                   | Contraseña de ese usuario                                     |
-| `PRODUCT_IMAGES_BASE_URL` | Sí          |                   | URL base desde la que se sirven las imágenes de los productos |
+| Variable                   | Obligatoria | Valor por defecto | Qué es                                                           |
+| -------------------------- | ----------- | ----------------- | ---------------------------------------------------------------- |
+| `PORT`                     | No          | `3000`            | Puerto en el que escucha la API                                  |
+| `DB_HOST`                  | Sí          |                   | Host del servidor de PostgreSQL                                  |
+| `DB_PORT`                  | Sí          |                   | Puerto del servidor de PostgreSQL                                |
+| `DB_NAME`                  | Sí          |                   | Nombre de la base de datos                                       |
+| `DB_USER`                  | Sí          |                   | Usuario con el que se conecta la API                             |
+| `DB_PASSWORD`              | Sí          |                   | Contraseña de ese usuario                                        |
+| `PRODUCT_IMAGES_BASE_URL`  | Sí          |                   | URL base desde la que se sirven las imágenes de los productos    |
+| `ORDER_EXPIRATION_MINUTES` | Sí          |                   | Minutos que una orden sin pagar conserva reservadas sus unidades |
 
 `src/config/env.schema.ts` declara cada variable y sus reglas. La API las valida al arrancar: si una no es válida o falta una obligatoria, no arranca y el error nombra la variable sin mostrar su valor.
 
@@ -95,6 +96,19 @@ La lista acepta `limit`, de 1 a 100 y 20 por defecto, y `offset`, desde 0. Respo
 
 Las unidades disponibles de una talla son las que hay en inventario menos las reservadas por órdenes pendientes.
 
+## Órdenes
+
+`POST /api/v1/orders` crea una orden con sus tallas, su cliente y su entrega, reserva las unidades y crea la transacción con la que se paga, en estado `PENDING`. Responde 201 con el número de la orden y el de la transacción, los montos y la hora límite para pagar.
+
+La cabecera `Idempotency-Key` es obligatoria y lleva un UUID por compra. Repetir la solicitud con la misma clave devuelve la orden que ya existe.
+
+| Respuesta | Cuándo                                                                                                                    |
+| --------- | ------------------------------------------------------------------------------------------------------------------------- |
+| 400       | Los datos no son válidos, o la solicitud incluye un campo que no existe, como un monto o un dato de tarjeta               |
+| 404       | Una talla no existe o su producto no se vende (`ORDER.VARIANT_NOT_FOUND`), o la ciudad no existe (`ORDER.CITY_NOT_FOUND`) |
+| 409       | Una talla no tiene unidades suficientes (`ORDER.INSUFFICIENT_STOCK`)                                                      |
+| 422       | La clave ya se usó con una compra distinta (`ORDER.IDEMPOTENCY_KEY_REUSED`)                                               |
+
 Swagger documenta las rutas en `/api/docs`.
 
 ## Resultados y errores
@@ -105,7 +119,7 @@ Los casos de uso siguen Railway Oriented Programming: cada paso devuelve un resu
 | ----------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Result`                | `src/shared/domain/result.ts`                               | Es un éxito (`ok`) o un fallo (`err`). `andThen` encadena pasos y se detiene en el primer fallo. `ResultAsync` encadena pasos asíncronos y `toPromise()` entrega la promesa con el resultado |
 | `DomainError`           | `src/shared/domain/domain-error.ts`                         | Clase base de los errores de dominio. Cada error tiene un código (`code`) y una categoría (`kind`)                                                                                           |
-| `DomainErrorKind`       | `src/shared/domain/domain-error-kind.ts`                    | Las categorías: `not_found` y `conflict`                                                                                                                                                     |
+| `DomainErrorKind`       | `src/shared/domain/domain-error-kind.ts`                    | Las categorías: `not_found`, `conflict`, `invalid` y `unprocessable`                                                                                                                         |
 | `valueOrThrow`          | `src/shared/infrastructure/http/value-or-throw.ts`          | Devuelve el valor de un resultado o lanza su error de dominio. Es lo que llama un controlador                                                                                                |
 | `GlobalExceptionFilter` | `src/shared/infrastructure/http/global-exception.filter.ts` | Convierte en respuesta HTTP todo lo que se lanza al atender una petición                                                                                                                     |
 
@@ -115,6 +129,8 @@ Los casos de uso siguen Railway Oriented Programming: cada paso devuelve un resu
 | --------------------------------------------------------- | ------------------------------------------- |
 | Un error de dominio de categoría `not_found`              | 404, con el código del error en `errorCode` |
 | Un error de dominio de categoría `conflict`               | 409, con el código del error en `errorCode` |
+| Un error de dominio de categoría `invalid`                | 400, con el código del error en `errorCode` |
+| Un error de dominio de categoría `unprocessable`          | 422, con el código del error en `errorCode` |
 | Una excepción HTTP de NestJS, como un error de validación | La de NestJS, sin cambios                   |
 | Cualquier otro error                                      | 500 con el mensaje `Internal server error`  |
 
@@ -138,6 +154,8 @@ De un error inesperado, el log del servidor guarda el método, la ruta sin sus p
 | `pnpm test`       | Ejecuta las pruebas unitarias, que están junto al código en `src/`, y mide la cobertura                               |
 | `pnpm test:watch` | Ejecuta las pruebas unitarias cada vez que cambia un archivo, sin medir la cobertura                                  |
 | `pnpm test:e2e`   | Ejecuta las pruebas de extremo a extremo, que están en `test/`. Necesitan la base de datos levantada con `pnpm db:up` |
+
+Las pruebas de extremo a extremo corren en una base de datos propia, con el nombre de `DB_NAME` y el sufijo `_test`, que se crea de nuevo en cada ejecución.
 
 `pnpm test` falla si la cobertura global de líneas, sentencias, funciones o ramas es menor de 80%. El reporte navegable queda en `coverage/index.html`.
 

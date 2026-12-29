@@ -50,7 +50,8 @@ When a task says how to test, follow it. When it says nothing, cover the behavio
 
 - Code that imports `typeorm` or `@nestjs/typeorm` lives in `infrastructure`.
 - A unit test never connects to the database. A test that loads `AppModule` replaces the connection with `.overrideProvider(DataSource).useValue(...)`, as `src/app.module.spec.ts` does.
-- End-to-end tests use the local database: start it with `pnpm db:up`.
+- End-to-end tests need the database server started with `pnpm db:up`. They run on `<DB_NAME>_test`, created from the SQL files by `test/create-test-database.ts`. A spec that writes removes its rows in `afterEach`.
+- A write that touches several tables is one repository method that opens the transaction, as `TypeOrmOrderRepository.create` does. A business failure inside it is thrown to roll back and returned as a `Result`.
 - A table class is `<name>.entity.ts` with the suffix `Entity`, in the module's `infrastructure/persistence`, registered with `TypeOrmModule.forFeature()` in the module file. It declares only the columns the code uses.
 - A repository implements its port in `typeorm-<name>.repository.ts` and returns domain objects built by `<name>.mapper.ts`, never a table class.
 - Declare a `bigint` column with `bigintTransformer` from `src/shared/infrastructure/database/bigint.transformer.ts`: the driver gives it as text.
@@ -62,6 +63,7 @@ When a task says how to test, follow it. When it says nothing, cover the behavio
 
 - A module lives in `src/modules/<module>` with the folders `domain`, `application/ports`, `application/use-cases`, `infrastructure/http` and `infrastructure/persistence`, as `locations` does.
 - A port is an interface and its `Symbol` token, declared in the same file in `application/ports`, one port per aggregate: `ProductRepository` and `PRODUCT_REPOSITORY` in `product.repository.ts` return a product with its variants and images. A table that is only read with its parent has no port of its own.
+- A module reads the tables of another module through a port of its own. Only the adapter imports the other module's table classes.
 - A use case is a class with no decorator. The module file registers it with `useFactory` and `inject`, as `locations.module.ts` does.
 
 ## HTTP API
