@@ -12,4 +12,11 @@ export class PaymentGatewayResponse {
     example: 'example-public-key',
   })
   publicKey: string;
+
+  @ApiProperty({
+    description:
+      'Llave pública RSA, en formato PEM, con la que el navegador cifra la tarjeta',
+    example: '-----BEGIN PUBLIC KEY----- ... -----END PUBLIC KEY-----',
+  })
+  encryptionKey: string;
 }

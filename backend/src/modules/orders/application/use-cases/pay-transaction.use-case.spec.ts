@@ -41,6 +41,7 @@ describe('PayTransactionUseCase', () => {
     findById: jest.fn(),
     findByReference: jest.fn(),
     findContracts: jest.fn(),
+    findCardEncryptionKey: jest.fn(),
   };
   const useCase = new PayTransactionUseCase(payments, gateway);
 

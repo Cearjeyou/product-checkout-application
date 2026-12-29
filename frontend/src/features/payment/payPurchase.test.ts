@@ -54,7 +54,11 @@ describe('payPurchase', () => {
     tokenizeMock.mockReset().mockResolvedValue('card-token');
     answers = {
       '/payment-gateway': [
-        answer({ url: 'https://gateway.test', publicKey: 'public' }),
+        answer({
+          url: 'https://gateway.test',
+          publicKey: 'public',
+          encryptionKey: 'encryption',
+        }),
       ],
       '/payment-contracts': [
         answer({

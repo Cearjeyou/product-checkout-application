@@ -11,6 +11,7 @@ import { Logger } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import type { Env } from '../../../../config/env.schema';
+import { CardEncryptionKeyUnavailableError } from '../../domain/errors/card-encryption-key-unavailable.error';
 import { PaymentContractsUnavailableError } from '../../domain/errors/payment-contracts-unavailable.error';
 import { PaymentGatewayUnavailableError } from '../../domain/errors/payment-gateway-unavailable.error';
 import { HttpPaymentGateway } from './http-payment-gateway';
@@ -201,6 +202,34 @@ describe('HttpPaymentGateway', () => {
       const { error } = (await gateway.findContracts()) as { error?: unknown };
 
       expect(error).toBeInstanceOf(PaymentContractsUnavailableError);
+    });
+  });
+
+  describe('findCardEncryptionKey', () => {
+    it('asks with the public key and not with the private one', async () => {
+      answer(200, { data: { publicKey: 'encryption-key' } });
+
+      expect(valueOf(await gateway.findCardEncryptionKey())).toBe(
+        'encryption-key',
+      );
+      expect(received[0]).toMatchObject({
+        method: 'GET',
+        url: '/v1/tokens/keys/tokenization',
+        authorization: `Bearer ${PUBLIC_KEY}`,
+      });
+    });
+
+    it.each([
+      [500, {}],
+      [200, { data: { publicKey: '' } }],
+    ])('fails when the gateway answers %i with %j', async (status, body) => {
+      answer(status, body);
+
+      const { error } = (await gateway.findCardEncryptionKey()) as {
+        error?: unknown;
+      };
+
+      expect(error).toBeInstanceOf(CardEncryptionKeyUnavailableError);
     });
   });
 
