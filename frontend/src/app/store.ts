@@ -1,11 +1,13 @@
 import { combineReducers, configureStore } from '@reduxjs/toolkit';
 import cartReducer from '@/features/cart/cartSlice.ts';
 import deliveryReducer from '@/features/delivery/deliverySlice.ts';
+import purchaseReducer from '@/features/payment/purchaseSlice.ts';
 import { loadPersistedState, savePersistedState } from './persistedState.ts';
 
 const rootReducer = combineReducers({
   cart: cartReducer,
   delivery: deliveryReducer,
+  purchase: purchaseReducer,
 });
 
 export function createStore() {
@@ -19,5 +21,6 @@ export function createStore() {
   return store;
 }
 
-export type AppDispatch = ReturnType<typeof createStore>['dispatch'];
-export type RootState = ReturnType<ReturnType<typeof createStore>['getState']>;
+export type AppStore = ReturnType<typeof createStore>;
+export type AppDispatch = AppStore['dispatch'];
+export type RootState = ReturnType<AppStore['getState']>;

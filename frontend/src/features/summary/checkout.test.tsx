@@ -8,8 +8,9 @@ import { routes } from '@/app/routes.tsx';
 import { createStore } from '@/app/store.ts';
 import { itemAdded } from '@/features/cart/cartSlice.ts';
 import CardProvider from '@/features/payment/CardProvider.tsx';
+import type { PaymentContracts } from '@/features/payment/paymentContractsQuery.ts';
 import type { Product } from '@/features/products/product.ts';
-import type { PaymentContracts, Quote } from './summaryQueries.ts';
+import type { Quote } from './summaryQueries.ts';
 
 const productId = '01a2be39-077f-7411-987e-a11652312c06';
 const variantId = '01a2be39-0790-7000-8000-000000000038';

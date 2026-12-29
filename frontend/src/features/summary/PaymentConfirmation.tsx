@@ -1,15 +1,23 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useNavigate } from 'react-router';
+import { useAppStore } from '@/app/hooks.ts';
+import type { Card } from '@/features/payment/cardSchema.ts';
+import { paymentContractsQuery } from '@/features/payment/paymentContractsQuery.ts';
+import { payPurchase } from '@/features/payment/payPurchase.ts';
 import Button from '@/shared/components/Button.tsx';
 import ContractCheckbox from './ContractCheckbox.tsx';
 import InlineAlert from './InlineAlert.tsx';
-import { paymentContractsQuery } from './summaryQueries.ts';
+import PaymentError from './PaymentError.tsx';
 
 interface PaymentConfirmationProps {
   total: string;
+  card: Card;
 }
 
-function PaymentConfirmation({ total }: PaymentConfirmationProps) {
+function PaymentConfirmation({ total, card }: PaymentConfirmationProps) {
+  const store = useAppStore();
+  const navigate = useNavigate();
   const {
     data: contracts,
     isPending,
@@ -18,6 +26,10 @@ function PaymentConfirmation({ total }: PaymentConfirmationProps) {
   } = useQuery(paymentContractsQuery);
   const [areTermsAccepted, setAreTermsAccepted] = useState(false);
   const [isDataUseAccepted, setIsDataUseAccepted] = useState(false);
+  const payment = useMutation({
+    mutationFn: () => payPurchase(store, card),
+    onSuccess: () => navigate('/payment'),
+  });
   const canPay =
     contracts !== undefined && areTermsAccepted && isDataUseAccepted;
 
@@ -59,7 +71,13 @@ function PaymentConfirmation({ total }: PaymentConfirmationProps) {
           />
         </div>
       )}
-      <Button disabled={!canPay}>Pagar {total}</Button>
+      {payment.error && <PaymentError error={payment.error} />}
+      <Button
+        disabled={!canPay || payment.isPending}
+        onClick={() => payment.mutate()}
+      >
+        {payment.isPending ? 'Procesando…' : `Pagar ${total}`}
+      </Button>
     </div>
   );
 }

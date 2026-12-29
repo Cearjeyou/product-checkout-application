@@ -10,6 +10,7 @@ const item: CartItem = {
 describe('createStore', () => {
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
   });
 
   it('recovers the cart when the app starts again', () => {
@@ -18,6 +19,7 @@ describe('createStore', () => {
     expect(createStore().getState()).toEqual({
       cart: { items: [item] },
       delivery: null,
+      purchase: null,
     });
   });
 
@@ -27,6 +29,7 @@ describe('createStore', () => {
     expect(createStore().getState()).toEqual({
       cart: { items: [] },
       delivery: null,
+      purchase: null,
     });
   });
 });

@@ -1,5 +1,6 @@
 import type { CartState } from '@/features/cart/cartSlice.ts';
 import type { Delivery } from '@/features/delivery/deliverySchema.ts';
+import type { PurchaseState } from '@/features/payment/purchaseSlice.ts';
 import { loadPersistedState, savePersistedState } from './persistedState.ts';
 
 const cart: CartState = {
@@ -26,6 +27,16 @@ const delivery: Delivery = {
   additionalDetails: '',
 };
 
+const purchase: PurchaseState = {
+  idempotencyKey: '8e03978e-40d5-43e8-bc93-6894a57f9324',
+  request: '{}',
+  order: {
+    reference: 'ORD-1',
+    accessToken: 'access-token',
+    transactionReference: 'TRX-1',
+  },
+};
+
 describe('persistedState', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -37,22 +48,27 @@ describe('persistedState', () => {
   });
 
   it('recovers what was saved', () => {
-    savePersistedState({ cart, delivery });
+    savePersistedState({ cart, delivery, purchase });
 
-    expect(loadPersistedState()).toEqual({ cart, delivery });
+    expect(loadPersistedState()).toEqual({ cart, delivery, purchase });
   });
 
   it('keeps the personal data only until the tab closes', () => {
-    savePersistedState({ cart, delivery });
+    savePersistedState({ cart, delivery, purchase });
 
     expect(localStorage.getItem('shoes-star')).toBe(JSON.stringify({ cart }));
     expect(sessionStorage.getItem('shoes-star')).toBe(
-      JSON.stringify({ delivery }),
+      JSON.stringify({ delivery, purchase }),
     );
   });
 
   it('never saves other parts of the state, such as the card', () => {
-    const state = { cart, delivery, card: { number: '4242424242424242' } };
+    const state = {
+      cart,
+      delivery,
+      purchase,
+      card: { number: '4242424242424242' },
+    };
 
     savePersistedState(state);
 
@@ -79,10 +95,10 @@ describe('persistedState', () => {
   });
 
   it('keeps the cart when the delivery is not valid', () => {
-    savePersistedState({ cart, delivery });
+    savePersistedState({ cart, delivery, purchase });
     sessionStorage.setItem(
       'shoes-star',
-      JSON.stringify({ delivery: { ...delivery, phone: '123' } }),
+      JSON.stringify({ delivery: { ...delivery, phone: '123' }, purchase }),
     );
 
     expect(loadPersistedState()).toEqual({ cart });
@@ -95,7 +111,9 @@ describe('persistedState', () => {
     jest.spyOn(Storage.prototype, 'getItem').mockImplementation(block);
     jest.spyOn(Storage.prototype, 'setItem').mockImplementation(block);
 
-    expect(() => savePersistedState({ cart, delivery })).not.toThrow();
+    expect(() =>
+      savePersistedState({ cart, delivery, purchase }),
+    ).not.toThrow();
     expect(loadPersistedState()).toEqual({});
   });
 });
