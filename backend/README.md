@@ -34,14 +34,15 @@ La API toma su configuración de las variables de entorno y del archivo `.env` d
 cp .env.example .env
 ```
 
-| Variable      | Obligatoria | Valor por defecto | Qué es                               |
-| ------------- | ----------- | ----------------- | ------------------------------------ |
-| `PORT`        | No          | `3000`            | Puerto en el que escucha la API      |
-| `DB_HOST`     | Sí          |                   | Host del servidor de PostgreSQL      |
-| `DB_PORT`     | Sí          |                   | Puerto del servidor de PostgreSQL    |
-| `DB_NAME`     | Sí          |                   | Nombre de la base de datos           |
-| `DB_USER`     | Sí          |                   | Usuario con el que se conecta la API |
-| `DB_PASSWORD` | Sí          |                   | Contraseña de ese usuario            |
+| Variable                  | Obligatoria | Valor por defecto | Qué es                                                        |
+| ------------------------- | ----------- | ----------------- | ------------------------------------------------------------- |
+| `PORT`                    | No          | `3000`            | Puerto en el que escucha la API                               |
+| `DB_HOST`                 | Sí          |                   | Host del servidor de PostgreSQL                               |
+| `DB_PORT`                 | Sí          |                   | Puerto del servidor de PostgreSQL                             |
+| `DB_NAME`                 | Sí          |                   | Nombre de la base de datos                                    |
+| `DB_USER`                 | Sí          |                   | Usuario con el que se conecta la API                          |
+| `DB_PASSWORD`             | Sí          |                   | Contraseña de ese usuario                                     |
+| `PRODUCT_IMAGES_BASE_URL` | Sí          |                   | URL base desde la que se sirven las imágenes de los productos |
 
 `src/config/env.schema.ts` declara cada variable y sus reglas. La API las valida al arrancar: si una no es válida o falta una obligatoria, no arranca y el error nombra la variable sin mostrar su valor.
 
@@ -74,6 +75,26 @@ Las migraciones y los datos iniciales están descritos en [database/README.md](.
 
 Cada lista llega dentro de `data` y sus elementos tienen `id` y `name`. Las respuestas 200 llevan la cabecera `Cache-Control: public, max-age=3600`.
 
+## Productos
+
+| Ruta                       | Qué responde                                                                                                                       |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/products`     | 200 con una página de los productos que se venden, ordenados por nombre. 400 si `limit` u `offset` no son válidos                  |
+| `GET /api/v1/products/:id` | 200 con el producto. 400 si `:id` no es un UUID y 404, con el código `PRODUCT.NOT_FOUND`, si el producto no existe o está inactivo |
+
+La lista acepta `limit`, de 1 a 100 y 20 por defecto, y `offset`, desde 0. Responde los productos en `data` junto con `total`, `limit` y `offset`.
+
+| Campo                         | Lista                                           | Detalle                                                            | Qué es                                                                       |
+| ----------------------------- | ----------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| `id`, `name`                  | Sí                                              | Sí                                                                 | Identificador y nombre                                                       |
+| `description`                 | No                                              | Sí                                                                 | Descripción                                                                  |
+| `priceInCents`, `currency`    | Sí                                              | Sí                                                                 | Precio en centavos, como número, y su moneda                                 |
+| `availableUnits`, `isSoldOut` | Sí                                              | Sí                                                                 | Unidades disponibles sumando todas las tallas, y si el producto está agotado |
+| `images`                      | Sí                                              | Sí                                                                 | Imágenes en orden, cada una con `url`, `altText`, `width` y `height`         |
+| `variants`                    | Solo las tallas con unidades, con `id` y `size` | Todas las tallas, con `id`, `size`, `availableUnits` e `isSoldOut` | Tallas ordenadas                                                             |
+
+Las unidades disponibles de una talla son las que hay en inventario menos las reservadas por órdenes pendientes.
+
 Swagger documenta las rutas en `/api/docs`.
 
 ## Resultados y errores
@@ -97,7 +118,7 @@ Los casos de uso siguen Railway Oriented Programming: cada paso devuelve un resu
 | Una excepción HTTP de NestJS, como un error de validación | La de NestJS, sin cambios                   |
 | Cualquier otro error                                      | 500 con el mensaje `Internal server error`  |
 
-Todas las respuestas de error tienen los campos `message`, `error` y `statusCode`, con los mensajes en inglés. Por ejemplo, la de un error de dominio:
+Todas las respuestas de error tienen los campos `message`, `error` y `statusCode`, con los mensajes en inglés. En un error de validación, `message` es una lista con un texto por cada regla incumplida. Por ejemplo, la respuesta de un error de dominio:
 
 ```json
 {
