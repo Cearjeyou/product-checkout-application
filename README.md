@@ -4,12 +4,20 @@ Shoes Star es un e-commerce de zapatos integrado con una pasarela de pago. El cl
 
 La aplicación tiene una web en React, una API en NestJS y una base de datos PostgreSQL, y está desplegada en AWS.
 
+![Lista de productos de la tienda en escritorio](docs/screenshots/store-desktop.webp)
+
+| Producto | Tarjeta | Resumen | Pago aprobado |
+|---|---|---|---|
+| ![Detalle de un producto con su foto, precio y tallas](docs/screenshots/product.webp) | ![Formulario de la tarjeta de crédito con su vista previa](docs/screenshots/card.webp) | ![Resumen de la compra con el subtotal, la tarifa base, el envío y el total](docs/screenshots/summary.webp) | ![Pago aprobado con el número de la orden y de la transacción](docs/screenshots/payment.webp) |
+
 ## Enlaces
 
 | Qué | Dirección |
 |---|---|
 | Tienda | https://d1tt04zua5c8kp.cloudfront.net |
 | Documentación de la API (Swagger) | https://d1tt04zua5c8kp.cloudfront.net/api/docs |
+| Tablero del proyecto | https://github.com/users/Cearjeyou/projects/4 |
+| Issues | https://github.com/Cearjeyou/product-checkout-application/issues?q=is%3Aissue |
 
 ## Probar una compra
 
@@ -80,6 +88,7 @@ Los errores esperados, como una talla sin unidades, se devuelven como resultados
 │   ├── seed/                Datos iniciales
 │   └── docs/                Modelo de datos
 ├── infrastructure/          Despliegue en AWS con Terraform
+├── docs/                    Capturas de la tienda
 ├── .github/workflows/       Integración continua con GitHub Actions
 ├── .claude/                 Permisos de Claude Code
 └── AGENTS.md, CLAUDE.md     Instrucciones para los agentes de IA
@@ -142,9 +151,13 @@ Cobertura de las pruebas unitarias, con Jest:
 | Proyecto | Pruebas | Sentencias | Ramas | Funciones | Líneas |
 |---|---|---|---|---|---|
 | Backend | 600 | 100% | 100% | 100% | 100% |
-| Frontend | 236 | 99,68% | 97,82% | 99,6% | 99,67% |
+| Frontend | 241 | 99,68% | 97,81% | 99,61% | 99,67% |
 
 `pnpm test` ejecuta las pruebas y mide la cobertura en cada carpeta, y falla si baja de 80%. El backend tiene además pruebas de extremo a extremo contra una base de datos real, con `pnpm test:e2e`.
+
+## Organización del trabajo
+
+El trabajo se dividió en issues, cada una con su alcance y sus criterios de aceptación, y se siguió en un tablero de GitHub Projects. Cada issue tiene su rama y su pull request hacia `develop`, y `main` se actualiza desde `develop`.
 
 ## Integración continua
 
@@ -163,6 +176,10 @@ El proyecto se desarrolló con ayuda de Claude Code, y su configuración está e
 - [.claude/settings.json](.claude/settings.json) le impide leer los archivos `.env`, donde están las llaves.
 - [AGENTS.md](AGENTS.md) reúne los comandos, las convenciones y el flujo de trabajo con Git. `backend/` y `frontend/` tienen el suyo, y cada `CLAUDE.md` lo carga.
 
+## Imágenes
+
+Las fotos de los productos, la imagen del encabezado y el ícono de la tienda se generaron con inteligencia artificial, con el MCP de Higgsfield conectado a Claude.
+
 ## Seguridad
 
 - **Tarjeta:** va cifrada del navegador a la pasarela. No pasa por la API ni se guarda.
@@ -171,6 +188,7 @@ El proyecto se desarrolló con ayuda de Claude Code, y su configuración está e
 - **Abuso:** hay un límite de solicitudes por dirección IP, más estricto al crear órdenes y pagar.
 - **Navegador:** todo va por HTTPS, y las cabeceras de seguridad solo permiten el código y las conexiones de la tienda.
 - **Llaves:** en AWS están en Secrets Manager, fuera del código.
+- **Calificación:** A+ en [Mozilla Observatory](https://developer.mozilla.org/en-US/observatory/analyze?host=d1tt04zua5c8kp.cloudfront.net), con 130 puntos, medida el 29 de diciembre de 2026.
 
 ## Más detalle
 
