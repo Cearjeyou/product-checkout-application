@@ -1,19 +1,33 @@
-import { Body, Controller, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  HttpCode,
+  Param,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiBearerAuth,
   ApiConflictResponse,
   ApiCreatedResponse,
   ApiHeader,
   ApiNotFoundResponse,
+  ApiOkResponse,
   ApiOperation,
+  ApiParam,
   ApiTags,
+  ApiUnauthorizedResponse,
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import { ErrorResponse } from '../../../../shared/infrastructure/http/error.response';
 import { valueOrThrow } from '../../../../shared/infrastructure/http/value-or-throw';
+import { CancelOrderUseCase } from '../../application/use-cases/cancel-order.use-case';
 import { CreateOrderUseCase } from '../../application/use-cases/create-order.use-case';
+import { CancellationResponse } from './cancellation.response';
 import { CreateOrderRequest } from './create-order.request';
 import { IdempotencyKey } from './idempotency-key.decorator';
+import { OrderAccessGuard } from './order-access.guard';
 import { OrderAccessToken } from './order-access-token';
 import { OrderResponse } from './order.response';
 
@@ -22,6 +36,7 @@ import { OrderResponse } from './order.response';
 export class OrdersController {
   constructor(
     private readonly createOrder: CreateOrderUseCase,
+    private readonly cancelOrder: CancelOrderUseCase,
     private readonly accessToken: OrderAccessToken,
   ) {}
 
@@ -129,5 +144,53 @@ export class OrdersController {
         status: order.transaction.status,
       },
     };
+  }
+
+  @Post(':orderReference/cancellation')
+  @HttpCode(200)
+  @UseGuards(OrderAccessGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Cancela una orden pendiente',
+    description:
+      'Libera las unidades reservadas de cada talla y cancela la entrega y la transacción que no se envió. Repetir la solicitud devuelve la orden cancelada, sin cambiar nada.',
+  })
+  @ApiParam({
+    name: 'orderReference',
+    description: 'Número de la orden',
+    example: 'ORD-7K3M9QX2TV',
+  })
+  @ApiOkResponse({
+    description: 'La orden cancelada',
+    type: CancellationResponse,
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Falta el token de acceso o no es el de la orden',
+    type: ErrorResponse,
+    example: {
+      message: 'The access token is not valid',
+      error: 'Unauthorized',
+      statusCode: 401,
+    },
+  })
+  @ApiConflictResponse({
+    description:
+      'La orden ya se pagó o venció, o tiene un pago en proceso, con el código PAYMENT.IN_PROGRESS',
+    type: ErrorResponse,
+    example: {
+      message: 'The order is already paid or expired',
+      error: 'Conflict',
+      statusCode: 409,
+      errorCode: 'ORDER.NOT_CANCELLABLE',
+    },
+  })
+  async cancel(
+    @Param('orderReference') orderReference: string,
+  ): Promise<CancellationResponse> {
+    const { reference, status } = valueOrThrow(
+      await this.cancelOrder.execute(orderReference),
+    );
+
+    return { reference, status };
   }
 }

@@ -113,6 +113,15 @@ La cabecera `Idempotency-Key` es obligatoria y lleva un UUID por compra. Repetir
 | 409       | Una talla no tiene unidades suficientes (`ORDER.INSUFFICIENT_STOCK`)                                                      |
 | 422       | La clave ya se usó con otra solicitud (`ORDER.IDEMPOTENCY_KEY_REUSED`)                                                    |
 
+`POST /api/v1/orders/:orderReference/cancellation` cancela una orden pendiente. Exige la cabecera `Authorization: Bearer` con el `accessToken` de la orden. Responde 200 con el número (`reference`) y el estado (`status`) de la orden. Repetir la solicitud responde lo mismo y no cambia nada.
+
+Al cancelar, la orden y la entrega quedan en `CANCELLED`, igual que la transacción que no se envió, y las unidades de cada talla dejan de estar reservadas. Se aplica todo o nada.
+
+| Respuesta | Cuándo                                                                                                     |
+| --------- | ---------------------------------------------------------------------------------------------------------- |
+| 401       | Falta el token de acceso o no es el de la orden                                                            |
+| 409       | La orden ya se pagó o venció (`ORDER.NOT_CANCELLABLE`), o tiene un pago en proceso (`PAYMENT.IN_PROGRESS`) |
+
 Swagger documenta las rutas en `/api/docs`.
 
 ## Pagos

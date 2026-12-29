@@ -12,7 +12,7 @@ export class PaymentResponse {
 
   @ApiProperty({
     description:
-      'Estado de la transacción. PENDING hasta que la pasarela da el resultado',
+      'Estado de la transacción. PENDING hasta que la pasarela da el resultado. CANCELLED si la orden se cerró antes de enviarla',
     enum: Object.values(TransactionStatus),
     example: TransactionStatus.Pending,
   })

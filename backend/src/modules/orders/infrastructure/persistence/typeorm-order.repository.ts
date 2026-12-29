@@ -1,18 +1,22 @@
 import { Injectable } from '@nestjs/common';
-import { DataSource, type EntityManager } from 'typeorm';
+import { DataSource, type EntityManager, IsNull, Not } from 'typeorm';
 import { err, ok, type Result } from '../../../../shared/domain/result';
 import { violatesConstraint } from '../../../../shared/infrastructure/database/violates-constraint';
 import { StockEntity } from '../../../products/infrastructure/persistence/stock.entity';
 import type {
+  CancelOrderError,
   OrderRepository,
   SaveOrderError,
 } from '../../application/ports/order.repository';
 import type { Customer } from '../../domain/customer';
+import { DeliveryStatus } from '../../domain/delivery-status';
 import { DuplicateOrderError } from '../../domain/errors/duplicate-order.error';
 import { IdempotencyKeyReusedError } from '../../domain/errors/idempotency-key-reused.error';
 import { InsufficientStockError } from '../../domain/errors/insufficient-stock.error';
 import type { Order } from '../../domain/order';
 import type { OrderItem } from '../../domain/order-item';
+import { OrderReservation } from '../../domain/order-reservation';
+import { TransactionStatus } from '../../domain/transaction-status';
 import { CustomerEntity } from './customer.entity';
 import { DeliveryEntity } from './delivery.entity';
 import { OrderItemEntity } from './order-item.entity';
@@ -22,6 +26,11 @@ import { TransactionEntity } from './transaction.entity';
 
 const ORDER_KEY_CONSTRAINT = 'uq_orders_idempotency_key';
 const TRANSACTION_KEY_CONSTRAINT = 'uq_transactions_idempotency_key';
+
+interface LockedReservation {
+  readonly orderId: string;
+  readonly reservation: OrderReservation;
+}
 
 @Injectable()
 export class TypeOrmOrderRepository implements OrderRepository {
@@ -76,6 +85,106 @@ export class TypeOrmOrderRepository implements OrderRepository {
       }
 
       throw error;
+    }
+  }
+
+  cancel(
+    reference: string,
+    now: Date,
+  ): Promise<Result<OrderReservation, CancelOrderError>> {
+    return this.dataSource.transaction(async (manager) => {
+      const { orderId, reservation } = await this.lock(manager, reference);
+      const cancelled = reservation.cancel();
+
+      if (cancelled.isOk() && cancelled.value !== reservation) {
+        await this.release(manager, orderId, cancelled.value, now);
+      }
+
+      return cancelled;
+    });
+  }
+
+  private async lock(
+    manager: EntityManager,
+    reference: string,
+  ): Promise<LockedReservation> {
+    const order = await manager.findOne(OrderEntity, {
+      where: { reference },
+      lock: { mode: 'pessimistic_write' },
+    });
+
+    if (!order) {
+      throw new Error(`Order ${reference} does not exist`);
+    }
+
+    const hasPaymentInProcess = await manager.existsBy(TransactionEntity, {
+      orderId: order.id,
+      status: TransactionStatus.Pending,
+      submittedAt: Not(IsNull()),
+    });
+
+    return {
+      orderId: order.id,
+      reservation: new OrderReservation({
+        reference,
+        status: order.status,
+        hasPaymentInProcess,
+      }),
+    };
+  }
+
+  private async release(
+    manager: EntityManager,
+    orderId: string,
+    { status }: OrderReservation,
+    finalizedAt: Date,
+  ): Promise<void> {
+    await manager.update(
+      OrderEntity,
+      { id: orderId },
+      { status, updatedAt: () => 'now()' },
+    );
+    await manager.update(
+      DeliveryEntity,
+      { orderId },
+      { status: DeliveryStatus.Cancelled, updatedAt: () => 'now()' },
+    );
+    await manager.update(
+      TransactionEntity,
+      { orderId, status: TransactionStatus.Pending },
+      {
+        status: TransactionStatus.Cancelled,
+        finalizedAt,
+        updatedAt: () => 'now()',
+      },
+    );
+    await this.releaseUnits(manager, orderId);
+  }
+
+  private async releaseUnits(
+    manager: EntityManager,
+    orderId: string,
+  ): Promise<void> {
+    const items = await manager.find(OrderItemEntity, {
+      where: { orderId },
+      order: { variantId: 'ASC' },
+    });
+
+    for (const { variantId, quantity } of items) {
+      const { affected } = await manager
+        .createQueryBuilder()
+        .update(StockEntity)
+        .set({
+          reservedQuantity: () => 'reserved_quantity - :units',
+          updatedAt: () => 'now()',
+        })
+        .where('product_variant_id = :variantId', { variantId })
+        .setParameter('units', quantity)
+        .execute();
+
+      if (affected !== 1) {
+        throw new Error(`Variant ${variantId} has no stock`);
+      }
     }
   }
 

@@ -540,7 +540,7 @@ El cliente de una entrega se obtiene a través de su orden.
 | Columna | Valores | Transiciones |
 |---|---|---|
 | `orders.status` | `PENDING`, `PAID`, `CANCELLED`, `EXPIRED` | De `PENDING` a cualquiera de los otros tres. Un estado final no cambia |
-| `transactions.status` | `PENDING`, `APPROVED`, `DECLINED`, `ERROR` | De `PENDING` a cualquiera de los otros tres. Un estado final no cambia |
+| `transactions.status` | `PENDING`, `APPROVED`, `DECLINED`, `ERROR`, `CANCELLED` | De `PENDING` a cualquiera de los otros cuatro. A `CANCELLED` solo si no se envió, cuando la orden queda `CANCELLED` o `EXPIRED`. Un estado final no cambia |
 | `deliveries.status` | `PENDING`, `ASSIGNED`, `CANCELLED` | De `PENDING` a `ASSIGNED` cuando la orden queda `PAID`, o a `CANCELLED` cuando queda `CANCELLED` o `EXPIRED` |
 | `customers.document_type` | `CC`, `CE`, `NIT`, `PP` | |
 | `transactions.card_brand` | `VISA`, `MASTERCARD` | |

@@ -31,6 +31,7 @@ import {
   VARIANT_REPOSITORY,
   type VariantRepository,
 } from './application/ports/variant.repository';
+import { CancelOrderUseCase } from './application/use-cases/cancel-order.use-case';
 import { CreateOrderUseCase } from './application/use-cases/create-order.use-case';
 import { GetPaymentUseCase } from './application/use-cases/get-payment.use-case';
 import { PayTransactionUseCase } from './application/use-cases/pay-transaction.use-case';
@@ -122,6 +123,11 @@ import { ResolvePaymentsTask } from './infrastructure/scheduling/resolve-payment
         REFERENCE_GENERATOR,
         ConfigService,
       ],
+    },
+    {
+      provide: CancelOrderUseCase,
+      useFactory: (orders: OrderRepository) => new CancelOrderUseCase(orders),
+      inject: [ORDER_REPOSITORY],
     },
     {
       provide: PayTransactionUseCase,

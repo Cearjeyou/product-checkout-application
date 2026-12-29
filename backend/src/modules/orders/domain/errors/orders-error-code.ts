@@ -4,6 +4,7 @@ export const OrderErrorCode = {
   VariantNotFound: 'ORDER.VARIANT_NOT_FOUND',
   CityNotFound: 'ORDER.CITY_NOT_FOUND',
   InsufficientStock: 'ORDER.INSUFFICIENT_STOCK',
+  NotCancellable: 'ORDER.NOT_CANCELLABLE',
   Duplicate: 'ORDER.DUPLICATE',
   IdempotencyKeyReused: 'ORDER.IDEMPOTENCY_KEY_REUSED',
   TransactionNotFound: 'PAYMENT.TRANSACTION_NOT_FOUND',

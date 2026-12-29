@@ -120,9 +120,9 @@ export class Payment {
     installments: number,
     now: Date,
   ): Result<Payment, PaymentAlreadySentError | OrderNotPayableError> {
-    const { order, status, submittedAt } = this.props;
+    const { order, submittedAt } = this.props;
 
-    if (submittedAt || status !== TransactionStatus.Pending) {
+    if (submittedAt) {
       return err(new PaymentAlreadySentError());
     }
 

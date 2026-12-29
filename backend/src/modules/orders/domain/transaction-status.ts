@@ -3,6 +3,7 @@ export const TransactionStatus = {
   Approved: 'APPROVED',
   Declined: 'DECLINED',
   Error: 'ERROR',
+  Cancelled: 'CANCELLED',
 } as const;
 
 export type TransactionStatus =
