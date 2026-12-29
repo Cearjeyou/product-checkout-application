@@ -11,6 +11,7 @@ const SEARCH_WINDOW_IN_MS = 120_000;
 const NOT_FOUND_MESSAGE = 'The payment gateway has no payment with this number';
 
 export interface PaymentOrder {
+  readonly reference: string;
   readonly status: OrderStatus;
   readonly expiresAt: Date;
   readonly customerEmail: string;
@@ -34,6 +35,14 @@ export interface PaymentProps {
 
 export class Payment {
   constructor(private readonly props: PaymentProps) {}
+
+  get orderReference(): string {
+    return this.props.order.reference;
+  }
+
+  get orderStatus(): OrderStatus {
+    return this.props.order.status;
+  }
 
   get customerEmail(): string {
     return this.props.order.customerEmail;
@@ -123,6 +132,24 @@ export class Payment {
       gatewayStatusMessage: NOT_FOUND_MESSAGE,
       finalizedAt: now,
     });
+  }
+
+  withOrderStatus(status: OrderStatus): Payment {
+    return this.with({ order: { ...this.props.order, status } });
+  }
+
+  closesOrder(): boolean {
+    return (
+      this.status === TransactionStatus.Approved &&
+      this.orderStatus === OrderStatus.Pending
+    );
+  }
+
+  needsRefund(): boolean {
+    return (
+      this.status === TransactionStatus.Approved &&
+      this.orderStatus !== OrderStatus.Pending
+    );
   }
 
   isBeingSent(now: Date): boolean {

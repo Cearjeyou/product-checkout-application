@@ -6,6 +6,7 @@ export class PaymentMapper {
   static toDomain(transaction: TransactionEntity, order: OrderEntity): Payment {
     return new Payment({
       order: {
+        reference: order.reference,
         status: order.status,
         expiresAt: order.expiresAt,
         customerEmail: order.customerEmail,

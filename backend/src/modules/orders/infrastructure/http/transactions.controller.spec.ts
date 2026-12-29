@@ -26,6 +26,7 @@ const BODY = {
 
 const PAYMENT = {
   order: {
+    reference: ORDER,
     status: 'PENDING',
     expiresAt: new Date('2026-12-29T03:15:00.000Z'),
     customerEmail: 'ana@example.com',

@@ -16,6 +16,7 @@ function secondsAgo(seconds: number): Date {
 function paymentWith(changes: Partial<PaymentProps> = {}): Payment {
   return new Payment({
     order: {
+      reference: 'ORD-7K3M9QX2TV',
       status: 'PENDING',
       expiresAt: new Date('2026-12-29T03:15:00.000Z'),
       customerEmail: 'ana@example.com',

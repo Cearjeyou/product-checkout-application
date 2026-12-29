@@ -56,8 +56,6 @@ export class PayTransactionUseCase {
   }
 
   private async save(payment: Payment): Promise<Result<Payment, never>> {
-    await this.payments.saveResult(payment);
-
-    return ok(payment);
+    return ok(await this.payments.saveResult(payment));
   }
 }

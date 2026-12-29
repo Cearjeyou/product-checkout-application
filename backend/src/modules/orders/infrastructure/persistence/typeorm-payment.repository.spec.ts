@@ -1,5 +1,10 @@
+import { Logger } from '@nestjs/common';
 import { type DataSource, IsNull, Not } from 'typeorm';
+import { StockEntity } from '../../../products/infrastructure/persistence/stock.entity';
+import type { OrderStatus } from '../../domain/order-status';
 import { Payment } from '../../domain/payment';
+import { DeliveryEntity } from './delivery.entity';
+import { OrderItemEntity } from './order-item.entity';
 import { OrderEntity } from './order.entity';
 import { TransactionEntity } from './transaction.entity';
 import { TypeOrmPaymentRepository } from './typeorm-payment.repository';
@@ -53,6 +58,7 @@ describe('TypeOrmPaymentRepository', () => {
     findOne: jest.fn(),
     findOneBy: jest.fn(),
     update: jest.fn(),
+    createQueryBuilder: jest.fn(),
   };
   const repository = new TypeOrmPaymentRepository({
     manager,
@@ -174,32 +180,65 @@ describe('TypeOrmPaymentRepository', () => {
   });
 
   describe('saveResult', () => {
-    const payment = new Payment({
+    const query = {
+      update: jest.fn(),
+      set: jest.fn(),
+      where: jest.fn(),
+      setParameter: jest.fn(),
+      execute: jest.fn(),
+    };
+    const pending = new Payment({
       order: ORDER,
       reference: KEY.transactionReference,
       status: 'PENDING',
       amountInCents: 93080000,
       currency: 'COP',
     });
+    const approved = pending.update(
+      {
+        id: 'gateway-1',
+        status: 'APPROVED',
+        gatewayStatus: 'APPROVED',
+        statusMessage: 'Aprobada',
+        cardBrand: 'VISA',
+        cardLastFour: '4242',
+      },
+      NOW,
+    );
+    let logged: jest.SpyInstance;
 
-    it('changes only a transaction without a result', async () => {
-      await repository.saveResult(
-        payment.update(
-          {
-            id: 'gateway-1',
-            status: 'APPROVED',
-            gatewayStatus: 'APPROVED',
-            statusMessage: 'Aprobada',
-            cardBrand: 'VISA',
-            cardLastFour: '4242',
-          },
-          NOW,
-        ),
+    beforeEach(() => {
+      logged = jest.spyOn(Logger.prototype, 'error').mockReturnValue();
+      manager.findOne.mockResolvedValue(ORDER);
+      manager.findOneBy.mockResolvedValue(TRANSACTION);
+      manager.find.mockResolvedValue([
+        { variantId: 'variant-1', quantity: 1 },
+        { variantId: 'variant-2', quantity: 2 },
+      ]);
+      manager.createQueryBuilder.mockReturnValue(query);
+      query.update.mockReturnValue(query);
+      query.set.mockReturnValue(query);
+      query.where.mockReturnValue(query);
+      query.setParameter.mockReturnValue(query);
+      query.execute.mockResolvedValue({ affected: 1 });
+    });
+
+    function orderIs(status: OrderStatus): void {
+      manager.findOne.mockResolvedValue(
+        Object.assign(new OrderEntity(), ORDER, { status }),
       );
+    }
 
+    it('locks the order and stores the result', async () => {
+      await repository.saveResult(approved);
+
+      expect(manager.findOne).toHaveBeenCalledWith(OrderEntity, {
+        where: { reference: KEY.orderReference },
+        lock: { mode: 'pessimistic_write' },
+      });
       expect(manager.update).toHaveBeenCalledWith(
         TransactionEntity,
-        { reference: KEY.transactionReference, status: 'PENDING' },
+        { reference: KEY.transactionReference },
         {
           status: 'APPROVED',
           cardBrand: 'VISA',
@@ -211,12 +250,91 @@ describe('TypeOrmPaymentRepository', () => {
           updatedAt: expect.any(Function),
         },
       );
-      expect(manager.update.mock.calls[0][2].updatedAt()).toBe('now()');
     });
 
-    it('leaves empty what the result does not carry', async () => {
-      await repository.saveResult(payment);
+    it('closes the order of an approved payment', async () => {
+      await expect(repository.saveResult(approved)).resolves.toMatchObject({
+        status: 'APPROVED',
+        orderStatus: 'PAID',
+      });
 
+      expect(manager.update).toHaveBeenCalledWith(
+        OrderEntity,
+        { id: 'order-1' },
+        { status: 'PAID', updatedAt: expect.any(Function) },
+      );
+      expect(manager.update).toHaveBeenCalledWith(
+        DeliveryEntity,
+        { orderId: 'order-1' },
+        {
+          status: 'ASSIGNED',
+          assignedAt: NOW,
+          updatedAt: expect.any(Function),
+        },
+      );
+      expect(
+        manager.update.mock.calls.map(([, , { updatedAt }]) => updatedAt()),
+      ).toEqual(['now()', 'now()', 'now()']);
+      expect(logged).not.toHaveBeenCalled();
+    });
+
+    it('takes the units of each size out of the stock and of the reservation', async () => {
+      await repository.saveResult(approved);
+
+      expect(manager.find).toHaveBeenCalledWith(OrderItemEntity, {
+        where: { orderId: 'order-1' },
+        order: { variantId: 'ASC' },
+      });
+      expect(query.update).toHaveBeenCalledWith(StockEntity);
+      expect(query.where.mock.calls.map(([, values]) => values)).toEqual([
+        { variantId: 'variant-1' },
+        { variantId: 'variant-2' },
+      ]);
+      expect(query.setParameter.mock.calls).toEqual([
+        ['units', 1],
+        ['units', 2],
+      ]);
+
+      const [[values]] = query.set.mock.calls;
+
+      expect(values.quantity()).toBe('quantity - :units');
+      expect(values.reservedQuantity()).toBe('reserved_quantity - :units');
+      expect(values.updatedAt()).toBe('now()');
+    });
+
+    it('fails when a size has no stock', async () => {
+      query.execute.mockResolvedValue({ affected: 0 });
+
+      await expect(repository.saveResult(approved)).rejects.toThrow(
+        'Variant variant-1 has no stock',
+      );
+    });
+
+    it.each<OrderStatus>(['EXPIRED', 'CANCELLED', 'PAID'])(
+      'stores and reports a payment approved with the order %s, and moves nothing',
+      async (status) => {
+        orderIs(status);
+
+        await expect(repository.saveResult(approved)).resolves.toMatchObject({
+          status: 'APPROVED',
+          orderStatus: status,
+        });
+
+        expect(manager.update).toHaveBeenCalledTimes(1);
+        expect(manager.createQueryBuilder).not.toHaveBeenCalled();
+        expect(logged).toHaveBeenCalledWith(
+          `Payment TRX-B4N8WZ6HRC was approved but its order ORD-7K3M9QX2TV is ${status}: it needs a refund`,
+        );
+      },
+    );
+
+    it('changes only the transaction without an approval', async () => {
+      await expect(repository.saveResult(pending)).resolves.toMatchObject({
+        status: 'PENDING',
+        orderStatus: 'PENDING',
+      });
+
+      expect(manager.update).toHaveBeenCalledTimes(1);
       expect(manager.update.mock.calls[0][2]).toMatchObject({
         cardBrand: null,
         cardLastFour: null,
@@ -225,6 +343,32 @@ describe('TypeOrmPaymentRepository', () => {
         gatewayStatusMessage: null,
         finalizedAt: null,
       });
+      expect(manager.createQueryBuilder).not.toHaveBeenCalled();
+      expect(logged).not.toHaveBeenCalled();
+    });
+
+    it('answers the stored payment and writes nothing when it has a result', async () => {
+      orderIs('PAID');
+      manager.findOneBy.mockResolvedValue(
+        Object.assign(new TransactionEntity(), TRANSACTION, FINAL, {
+          status: 'APPROVED',
+        }),
+      );
+
+      await expect(
+        repository.saveResult(pending.failAsNotFound(NOW)),
+      ).resolves.toMatchObject({ status: 'APPROVED', orderStatus: 'PAID' });
+
+      expect(manager.update).not.toHaveBeenCalled();
+      expect(manager.createQueryBuilder).not.toHaveBeenCalled();
+    });
+
+    it('fails when the transaction does not exist', async () => {
+      manager.findOneBy.mockResolvedValue(null);
+
+      await expect(repository.saveResult(approved)).rejects.toThrow(
+        'Transaction TRX-B4N8WZ6HRC does not exist',
+      );
     });
   });
 });

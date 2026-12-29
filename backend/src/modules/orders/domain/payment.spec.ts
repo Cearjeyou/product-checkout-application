@@ -1,4 +1,6 @@
+import type { OrderStatus } from './order-status';
 import { Payment, type PaymentProps } from './payment';
+import type { TransactionStatus } from './transaction-status';
 
 const NOW = new Date('2026-12-29T03:00:00.000Z');
 
@@ -9,6 +11,7 @@ function secondsAgo(seconds: number): Date {
 function paymentWith(changes: Partial<PaymentProps> = {}): Payment {
   return new Payment({
     order: {
+      reference: 'ORD-7K3M9QX2TV',
       status: 'PENDING',
       expiresAt: new Date('2026-12-29T03:15:00.000Z'),
       customerEmail: 'ana@example.com',
@@ -47,6 +50,7 @@ describe('Payment', () => {
     ])('is rejected when the order %s', (_case, order) => {
       const payment = paymentWith({
         order: {
+          reference: 'ORD-7K3M9QX2TV',
           status: 'PENDING',
           expiresAt: new Date('2026-12-29T03:15:00.000Z'),
           customerEmail: 'ana@example.com',
@@ -105,6 +109,39 @@ describe('Payment', () => {
         finalizedAt: NOW,
       });
     });
+  });
+
+  it.each<[TransactionStatus, OrderStatus, boolean, boolean]>([
+    ['APPROVED', 'PENDING', true, false],
+    ['APPROVED', 'EXPIRED', false, true],
+    ['APPROVED', 'CANCELLED', false, true],
+    ['APPROVED', 'PAID', false, true],
+    ['DECLINED', 'PENDING', false, false],
+    ['ERROR', 'EXPIRED', false, false],
+    ['PENDING', 'PENDING', false, false],
+  ])(
+    '%s with the order %s: closes the order %s, needs a refund %s',
+    (status, orderStatus, closesOrder, needsRefund) => {
+      const payment = paymentWith({ status }).withOrderStatus(orderStatus);
+
+      expect(payment.orderStatus).toBe(orderStatus);
+      expect(payment.closesOrder()).toBe(closesOrder);
+      expect(payment.needsRefund()).toBe(needsRefund);
+    },
+  );
+
+  it('closes the order after its time limit', () => {
+    const payment = paymentWith({
+      status: 'APPROVED',
+      order: {
+        reference: 'ORD-7K3M9QX2TV',
+        status: 'PENDING',
+        expiresAt: secondsAgo(60),
+        customerEmail: 'ana@example.com',
+      },
+    });
+
+    expect(payment.closesOrder()).toBe(true);
   });
 
   it('ends in error when the gateway has no payment', () => {

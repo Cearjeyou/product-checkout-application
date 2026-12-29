@@ -26,4 +26,10 @@ export class DeliveryEntity {
 
   @Column({ type: 'text' })
   status: DeliveryStatus;
+
+  @Column({ name: 'assigned_at', type: 'timestamptz', nullable: true })
+  assignedAt: Date | null;
+
+  @Column({ name: 'updated_at', type: 'timestamptz' })
+  updatedAt: Date;
 }
