@@ -34,16 +34,20 @@ La API toma su configuración de las variables de entorno y del archivo `.env` d
 cp .env.example .env
 ```
 
-| Variable                   | Obligatoria | Valor por defecto | Qué es                                                           |
-| -------------------------- | ----------- | ----------------- | ---------------------------------------------------------------- |
-| `PORT`                     | No          | `3000`            | Puerto en el que escucha la API                                  |
-| `DB_HOST`                  | Sí          |                   | Host del servidor de PostgreSQL                                  |
-| `DB_PORT`                  | Sí          |                   | Puerto del servidor de PostgreSQL                                |
-| `DB_NAME`                  | Sí          |                   | Nombre de la base de datos                                       |
-| `DB_USER`                  | Sí          |                   | Usuario con el que se conecta la API                             |
-| `DB_PASSWORD`              | Sí          |                   | Contraseña de ese usuario                                        |
-| `PRODUCT_IMAGES_BASE_URL`  | Sí          |                   | URL base desde la que se sirven las imágenes de los productos    |
-| `ORDER_EXPIRATION_MINUTES` | Sí          |                   | Minutos que una orden sin pagar conserva reservadas sus unidades |
+| Variable                           | Obligatoria | Valor por defecto | Qué es                                                                               |
+| ---------------------------------- | ----------- | ----------------- | ------------------------------------------------------------------------------------ |
+| `PORT`                             | No          | `3000`            | Puerto en el que escucha la API                                                      |
+| `DB_HOST`                          | Sí          |                   | Host del servidor de PostgreSQL                                                      |
+| `DB_PORT`                          | Sí          |                   | Puerto del servidor de PostgreSQL                                                    |
+| `DB_NAME`                          | Sí          |                   | Nombre de la base de datos                                                           |
+| `DB_USER`                          | Sí          |                   | Usuario con el que se conecta la API                                                 |
+| `DB_PASSWORD`                      | Sí          |                   | Contraseña de ese usuario                                                            |
+| `PRODUCT_IMAGES_BASE_URL`          | Sí          |                   | URL base desde la que se sirven las imágenes de los productos                        |
+| `ORDER_EXPIRATION_MINUTES`         | Sí          |                   | Minutos que una orden sin pagar conserva reservadas sus unidades                     |
+| `ORDER_ACCESS_TOKEN_SECRET`        | Sí          |                   | Secreto con el que se firma el token de acceso de cada orden, de 32 caracteres o más |
+| `PAYMENT_GATEWAY_BASE_URL`         | Sí          |                   | URL base de la API de la pasarela de pago, en su ambiente de sandbox. Solo HTTPS     |
+| `PAYMENT_GATEWAY_PRIVATE_KEY`      | Sí          |                   | Llave privada con la que la API envía los pagos                                      |
+| `PAYMENT_GATEWAY_INTEGRITY_SECRET` | Sí          |                   | Secreto con el que se firman la referencia y el monto de cada pago                   |
 
 `src/config/env.schema.ts` declara cada variable y sus reglas. La API las valida al arrancar: si una no es válida o falta una obligatoria, no arranca y el error nombra la variable sin mostrar su valor.
 
@@ -98,7 +102,7 @@ Las unidades disponibles de una talla son las que hay en inventario menos las re
 
 ## Órdenes
 
-`POST /api/v1/orders` crea una orden con sus tallas, su cliente y su entrega, reserva las unidades y crea la transacción con la que se paga, en estado `PENDING`. Responde 201 con el número de la orden y el de la transacción, los montos y la hora límite para pagar.
+`POST /api/v1/orders` crea una orden con sus tallas, su cliente y su entrega, reserva las unidades y crea la transacción con la que se paga, en estado `PENDING`. Responde 201 con el número de la orden y el de la transacción, los montos, la hora límite para pagar y el token de acceso de la orden (`accessToken`).
 
 La cabecera `Idempotency-Key` es obligatoria y lleva un UUID por compra. Repetir la solicitud con la misma clave devuelve la orden que ya existe.
 
@@ -111,6 +115,25 @@ La cabecera `Idempotency-Key` es obligatoria y lleva un UUID por compra. Repetir
 
 Swagger documenta las rutas en `/api/docs`.
 
+## Pagos
+
+| Ruta                                                                             | Qué hace                                                                                       |
+| -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `POST /api/v1/orders/:orderReference/transactions/:transactionReference/payment` | Envía el pago a la pasarela. Responde 200 con la transacción, en `PENDING` mientras se procesa |
+| `GET /api/v1/orders/:orderReference/transactions/:transactionReference`          | 200 con el estado de la transacción                                                            |
+
+Las dos exigen la cabecera `Authorization: Bearer` con el `accessToken` de la orden. La tarjeta no pasa por la API: el pago recibe el token que da la pasarela, las cuotas y los tokens de los dos contratos que aceptó el comprador. Ninguno se guarda.
+
+| Respuesta | Cuándo                                                                                                            |
+| --------- | ----------------------------------------------------------------------------------------------------------------- |
+| 400       | Los datos no son válidos                                                                                          |
+| 401       | Falta el token de acceso o no es el de la orden                                                                   |
+| 404       | La transacción no es de la orden (`PAYMENT.TRANSACTION_NOT_FOUND`)                                                |
+| 409       | El pago ya se envió (`PAYMENT.ALREADY_SENT`), o la orden no está pendiente o venció (`PAYMENT.ORDER_NOT_PAYABLE`) |
+| 503       | La pasarela no respondió (`PAYMENT.GATEWAY_UNAVAILABLE`)                                                          |
+
+Una tarea pregunta a la pasarela cada 3 segundos por los pagos enviados que no tienen resultado. Si la pasarela no respondió al cobrar, la tarea busca el pago por el número de la transacción: si existe, guarda su estado, y si no aparece a los 2 minutos, la transacción queda en `ERROR`.
+
 ## Resultados y errores
 
 Los casos de uso siguen Railway Oriented Programming: cada paso devuelve un resultado en lugar de lanzar una excepción, y un fallo salta los pasos que quedan.
@@ -119,7 +142,7 @@ Los casos de uso siguen Railway Oriented Programming: cada paso devuelve un resu
 | ----------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Result`                | `src/shared/domain/result.ts`                               | Es un éxito (`ok`) o un fallo (`err`). `andThen` encadena pasos y se detiene en el primer fallo. `ResultAsync` encadena pasos asíncronos y `toPromise()` entrega la promesa con el resultado |
 | `DomainError`           | `src/shared/domain/domain-error.ts`                         | Clase base de los errores de dominio. Cada error tiene un código (`code`) y una categoría (`kind`)                                                                                           |
-| `DomainErrorKind`       | `src/shared/domain/domain-error-kind.ts`                    | Las categorías: `not_found`, `conflict`, `invalid` y `unprocessable`                                                                                                                         |
+| `DomainErrorKind`       | `src/shared/domain/domain-error-kind.ts`                    | Las categorías: `not_found`, `conflict`, `invalid`, `unprocessable` y `unavailable`                                                                                                          |
 | `valueOrThrow`          | `src/shared/infrastructure/http/value-or-throw.ts`          | Devuelve el valor de un resultado o lanza su error de dominio. Es lo que llama un controlador                                                                                                |
 | `GlobalExceptionFilter` | `src/shared/infrastructure/http/global-exception.filter.ts` | Convierte en respuesta HTTP todo lo que se lanza al atender una petición                                                                                                                     |
 
@@ -131,6 +154,7 @@ Los casos de uso siguen Railway Oriented Programming: cada paso devuelve un resu
 | Un error de dominio de categoría `conflict`               | 409, con el código del error en `errorCode` |
 | Un error de dominio de categoría `invalid`                | 400, con el código del error en `errorCode` |
 | Un error de dominio de categoría `unprocessable`          | 422, con el código del error en `errorCode` |
+| Un error de dominio de categoría `unavailable`            | 503, con el código del error en `errorCode` |
 | Una excepción HTTP de NestJS, como un error de validación | La de NestJS, sin cambios                   |
 | Cualquier otro error                                      | 500 con el mensaje `Internal server error`  |
 

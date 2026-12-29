@@ -59,6 +59,14 @@ When a task says how to test, follow it. When it says nothing, cover the behavio
 - Read a page with `take` and `skip` on the parent table alone and load its children in a second query by id, as `TypeOrmProductRepository` does: a `find` that joins the children and orders by their columns returns wrong pages.
 - `/health/live` checks nothing outside the process. A dependency the API cannot work without is checked in `/health/ready`, through an indicator that keeps the dependency's error message out of the response, as `DatabaseHealthIndicator` does.
 
+## Payments
+
+- Only `HttpPaymentGateway` calls the payment gateway. An Axios error carries the private key: never log it or let it out of that class.
+- A charge without an answer is not a failed charge. The transaction stays `PENDING` until the gateway confirms that the payment does not exist.
+- A write that depends on the state of an order locks its row first, as `TypeOrmPaymentRepository.send` does.
+- A route under `orders/:orderReference` uses `OrderAccessGuard`.
+- A test never calls the gateway. An end-to-end spec replaces `PAYMENT_GATEWAY` and `ResolvePaymentsTask`, as `payments.e2e-spec.ts` does.
+
 ## Modules
 
 - A module lives in `src/modules/<module>` with the folders `domain`, `application/ports`, `application/use-cases`, `infrastructure/http` and `infrastructure/persistence`, as `locations` does.

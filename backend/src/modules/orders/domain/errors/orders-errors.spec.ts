@@ -5,6 +5,10 @@ import { IdempotencyKeyReusedError } from './idempotency-key-reused.error';
 import { InsufficientStockError } from './insufficient-stock.error';
 import { InvalidCustomerNameError } from './invalid-customer-name.error';
 import { InvalidDocumentError } from './invalid-document.error';
+import { OrderNotPayableError } from './order-not-payable.error';
+import { PaymentAlreadySentError } from './payment-already-sent.error';
+import { PaymentGatewayUnavailableError } from './payment-gateway-unavailable.error';
+import { TransactionNotFoundError } from './transaction-not-found.error';
 import { VariantNotFoundError } from './variant-not-found.error';
 
 describe('order errors', () => {
@@ -50,6 +54,31 @@ describe('order errors', () => {
       code: 'ORDER.IDEMPOTENCY_KEY_REUSED',
       kind: 'unprocessable',
       message: 'The idempotency key was already used with a different order',
+    },
+    {
+      error: new TransactionNotFoundError(),
+      code: 'PAYMENT.TRANSACTION_NOT_FOUND',
+      kind: 'not_found',
+      message: 'Transaction not found in this order',
+    },
+    {
+      error: new PaymentAlreadySentError(),
+      code: 'PAYMENT.ALREADY_SENT',
+      kind: 'conflict',
+      message: 'The payment of this transaction was already sent',
+    },
+    {
+      error: new OrderNotPayableError(),
+      code: 'PAYMENT.ORDER_NOT_PAYABLE',
+      kind: 'conflict',
+      message: 'The order is not pending or its time limit has passed',
+    },
+    {
+      error: new PaymentGatewayUnavailableError(),
+      code: 'PAYMENT.GATEWAY_UNAVAILABLE',
+      kind: 'unavailable',
+      message:
+        'The payment gateway did not answer, the payment is being verified',
     },
   ])('$code has its kind and its message', ({ error, code, kind, message }) => {
     expect(error).toBeInstanceOf(DomainError);

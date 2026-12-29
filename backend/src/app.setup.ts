@@ -24,6 +24,7 @@ export function setupApp(app: INestApplication): void {
       'API para consultar productos, crear órdenes y pagar con tarjeta de crédito.',
     )
     .setVersion('1.0')
+    .addBearerAuth()
     .build();
 
   SwaggerModule.setup('api/docs', app, () =>

@@ -14,12 +14,16 @@ import { valueOrThrow } from '../../../../shared/infrastructure/http/value-or-th
 import { CreateOrderUseCase } from '../../application/use-cases/create-order.use-case';
 import { CreateOrderRequest } from './create-order.request';
 import { IdempotencyKey } from './idempotency-key.decorator';
+import { OrderAccessToken } from './order-access-token';
 import { OrderResponse } from './order.response';
 
 @ApiTags('Órdenes')
 @Controller('orders')
 export class OrdersController {
-  constructor(private readonly createOrder: CreateOrderUseCase) {}
+  constructor(
+    private readonly createOrder: CreateOrderUseCase,
+    private readonly accessToken: OrderAccessToken,
+  ) {}
 
   @Post()
   @ApiOperation({
@@ -34,7 +38,8 @@ export class OrdersController {
     schema: { type: 'string', format: 'uuid' },
   })
   @ApiCreatedResponse({
-    description: 'La orden, con su número, sus montos y su transacción',
+    description:
+      'La orden, con su número, sus montos, su token de acceso y su transacción',
     type: OrderResponse,
   })
   @ApiBadRequestResponse({
@@ -118,6 +123,7 @@ export class OrdersController {
       totalInCents: order.totalInCents,
       currency: order.currency,
       expiresAt: order.expiresAt,
+      accessToken: this.accessToken.sign(order.reference),
       transaction: {
         reference: order.transaction.reference,
         status: order.transaction.status,

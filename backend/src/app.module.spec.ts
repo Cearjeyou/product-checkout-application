@@ -10,6 +10,10 @@ const environment = {
   DB_PASSWORD: 'example',
   PRODUCT_IMAGES_BASE_URL: 'https://images.example.com',
   ORDER_EXPIRATION_MINUTES: '15',
+  ORDER_ACCESS_TOKEN_SECRET: 'example-secret-of-at-least-32-characters',
+  PAYMENT_GATEWAY_BASE_URL: 'https://sandbox.payment-gateway.example/v1',
+  PAYMENT_GATEWAY_PRIVATE_KEY: 'example-private-key',
+  PAYMENT_GATEWAY_INTEGRITY_SECRET: 'example-integrity-secret',
 };
 
 const requiredVariables = Object.keys(environment);

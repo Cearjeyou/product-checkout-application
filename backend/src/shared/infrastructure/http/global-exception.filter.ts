@@ -8,6 +8,7 @@ import {
   InternalServerErrorException,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { BaseExceptionFilter } from '@nestjs/core';
@@ -25,6 +26,7 @@ const EXCEPTION_BY_KIND: Record<DomainErrorKind, HttpExceptionClass> = {
   [DomainErrorKind.Conflict]: ConflictException,
   [DomainErrorKind.Invalid]: BadRequestException,
   [DomainErrorKind.Unprocessable]: UnprocessableEntityException,
+  [DomainErrorKind.Unavailable]: ServiceUnavailableException,
 };
 
 @Catch()

@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+const baseUrl = (protocol: RegExp) =>
+  z.url({ protocol }).transform((url) => url.replace(/\/+$/, ''));
+
 export const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   DB_HOST: z.string().min(1),
@@ -7,10 +10,12 @@ export const envSchema = z.object({
   DB_NAME: z.string().min(1),
   DB_USER: z.string().min(1),
   DB_PASSWORD: z.string().min(1),
-  PRODUCT_IMAGES_BASE_URL: z
-    .url({ protocol: /^https?$/ })
-    .transform((url) => url.replace(/\/+$/, '')),
+  PRODUCT_IMAGES_BASE_URL: baseUrl(/^https?$/),
   ORDER_EXPIRATION_MINUTES: z.coerce.number().int().min(1),
+  ORDER_ACCESS_TOKEN_SECRET: z.string().min(32),
+  PAYMENT_GATEWAY_BASE_URL: baseUrl(/^https$/),
+  PAYMENT_GATEWAY_PRIVATE_KEY: z.string().min(1),
+  PAYMENT_GATEWAY_INTEGRITY_SECRET: z.string().min(1),
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -6,6 +6,7 @@ import { setupApp } from '../../../../app.setup';
 import { err, ok } from '../../../../shared/domain/result';
 import { CreateOrderUseCase } from '../../application/use-cases/create-order.use-case';
 import { InsufficientStockError } from '../../domain/errors/insufficient-stock.error';
+import { OrderAccessToken } from './order-access-token';
 import { OrdersController } from './orders.controller';
 
 const KEY = '8e03978e-40d5-43e8-bc93-6894a57f9324';
@@ -30,6 +31,8 @@ const BODY = {
   termsAccepted: true,
 };
 
+const ACCESS_TOKEN = new OrderAccessToken('example-secret');
+
 const RESPONSE = {
   reference: 'ORD-7K3M9QX2TV',
   status: 'PENDING',
@@ -39,6 +42,7 @@ const RESPONSE = {
   totalInCents: 93080000,
   currency: 'COP',
   expiresAt: '2026-12-29T03:15:00.000Z',
+  accessToken: ACCESS_TOKEN.sign('ORD-7K3M9QX2TV'),
   transaction: { reference: 'TRX-B4N8WZ6HRC', status: 'PENDING' },
 };
 
@@ -49,7 +53,10 @@ describe('OrdersController', () => {
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [OrdersController],
-      providers: [{ provide: CreateOrderUseCase, useValue: createOrder }],
+      providers: [
+        { provide: CreateOrderUseCase, useValue: createOrder },
+        { provide: OrderAccessToken, useValue: ACCESS_TOKEN },
+      ],
     }).compile();
 
     app = moduleRef.createNestApplication();

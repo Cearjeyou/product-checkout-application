@@ -3,6 +3,7 @@ export const DomainErrorKind = {
   Conflict: 'conflict',
   Invalid: 'invalid',
   Unprocessable: 'unprocessable',
+  Unavailable: 'unavailable',
 } as const;
 
 export type DomainErrorKind =
