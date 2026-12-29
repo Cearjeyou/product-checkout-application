@@ -1,17 +1,11 @@
-import { Link } from 'react-router';
+import ProductListLink from '@/shared/components/ProductListLink.tsx';
 import StatusMessage from '@/shared/components/StatusMessage.tsx';
 
 function NotFoundPage() {
   return (
     <>
       <title>Página no encontrada | Shoes Star</title>
-      <StatusMessage
-        action={
-          <Link to="/" className="underline underline-offset-4">
-            Ver todo el calzado
-          </Link>
-        }
-      >
+      <StatusMessage action={<ProductListLink />}>
         Esta página no existe.
       </StatusMessage>
     </>
