@@ -1,5 +1,6 @@
 import { combineReducers, configureStore } from '@reduxjs/toolkit';
 import cartReducer from '@/features/cart/cartSlice.ts';
+import deliveryDraftReducer from '@/features/delivery/deliveryDraftSlice.ts';
 import deliveryReducer from '@/features/delivery/deliverySlice.ts';
 import purchaseReducer from '@/features/payment/purchaseSlice.ts';
 import { loadPersistedState, savePersistedState } from './persistedState.ts';
@@ -7,6 +8,7 @@ import { loadPersistedState, savePersistedState } from './persistedState.ts';
 const rootReducer = combineReducers({
   cart: cartReducer,
   delivery: deliveryReducer,
+  deliveryDraft: deliveryDraftReducer,
   purchase: purchaseReducer,
 });
 

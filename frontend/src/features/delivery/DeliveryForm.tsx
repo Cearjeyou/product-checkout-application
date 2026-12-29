@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';
+import { useEffect, useEffectEvent } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import Button from '@/shared/components/Button.tsx';
 import FormField from '@/shared/components/FormField.tsx';
@@ -18,7 +19,8 @@ import { formatPhone, PHONE_PREFIX } from './phone.ts';
 
 interface DeliveryFormProps {
   delivery?: Delivery | null;
-  onBack: (draft: Delivery) => void;
+  onChange: (draft: Delivery) => void;
+  onBack: () => void;
   onSubmit: (delivery: Delivery) => void;
 }
 
@@ -37,15 +39,20 @@ const emptyDelivery: Delivery = {
   additionalDetails: '',
 };
 
-function DeliveryForm({ delivery, onBack, onSubmit }: DeliveryFormProps) {
+function DeliveryForm({
+  delivery,
+  onChange,
+  onBack,
+  onSubmit,
+}: DeliveryFormProps) {
   const {
     clearErrors,
     control,
     formState: { errors },
-    getValues,
     handleSubmit,
     register,
     setValue,
+    subscribe,
     trigger,
   } = useForm<Delivery>({
     resolver: zodResolver(deliverySchema),
@@ -58,6 +65,17 @@ function DeliveryForm({ delivery, onBack, onSubmit }: DeliveryFormProps) {
   });
   const departments = useQuery(departmentsQuery);
   const cities = useQuery(citiesQuery(departmentId));
+  const handleChange = useEffectEvent(onChange);
+
+  useEffect(
+    () =>
+      subscribe({
+        formState: { values: true },
+        callback: ({ values }) => handleChange(values),
+      }),
+    [subscribe],
+  );
+
   const isCompany = documentType === TAX_ID;
 
   return (
@@ -187,7 +205,7 @@ function DeliveryForm({ delivery, onBack, onSubmit }: DeliveryFormProps) {
         placeholder="Apartamento, torre o conjunto"
       />
       <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-4">
-        <Button variant="secondary" onClick={() => onBack(getValues())}>
+        <Button variant="secondary" onClick={onBack}>
           Atrás
         </Button>
         <Button type="submit">Ver resumen</Button>

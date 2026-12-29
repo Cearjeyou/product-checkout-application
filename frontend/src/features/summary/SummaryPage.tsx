@@ -3,6 +3,7 @@ import { useAppSelector } from '@/app/hooks.ts';
 import { selectCartItems } from '@/features/cart/cartSlice.ts';
 import { selectDelivery } from '@/features/delivery/deliverySlice.ts';
 import { useCard } from '@/features/payment/cardContext.ts';
+import { CARD_STEP_STATE } from '@/features/payment/checkoutSteps.ts';
 import OrderSummary from './OrderSummary.tsx';
 
 function SummaryPage() {
@@ -10,8 +11,12 @@ function SummaryPage() {
   const delivery = useAppSelector(selectDelivery);
   const { card } = useCard();
 
-  if (items.length === 0 || !delivery || !card) {
+  if (items.length === 0 || !delivery) {
     return <Navigate to="/cart" replace />;
+  }
+
+  if (!card) {
+    return <Navigate to="/cart" state={CARD_STEP_STATE} replace />;
   }
 
   return (

@@ -14,6 +14,7 @@ export interface Payment {
   reference: string;
   status: TransactionStatus;
   orderStatus: OrderStatus;
+  installments: number | null;
 }
 
 export interface OrderDetail extends Breakdown {

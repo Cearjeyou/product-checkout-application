@@ -1,6 +1,7 @@
 import { Outlet, ScrollRestoration, type RouteObject } from 'react-router';
 import CartLink from '@/features/cart/CartLink.tsx';
 import CartSkeleton from '@/features/cart/CartSkeleton.tsx';
+import PaymentNotice from '@/features/payment/PaymentNotice.tsx';
 import ProductDetailPage from '@/features/products/ProductDetailPage.tsx';
 import ProductsPage from '@/features/products/ProductsPage.tsx';
 import Layout from '@/shared/components/Layout.tsx';
@@ -11,6 +12,7 @@ export const routes: RouteObject[] = [
   {
     element: (
       <Layout headerAction={<CartLink />}>
+        <PaymentNotice />
         <Outlet />
         <ScrollRestoration />
       </Layout>

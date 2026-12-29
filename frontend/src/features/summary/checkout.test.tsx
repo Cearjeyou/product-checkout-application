@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { createMemoryRouter } from 'react-router';
@@ -86,10 +92,22 @@ describe('checkout', () => {
       );
   });
 
-  function renderApp(path: string) {
+  let historyState: unknown;
+
+  function renderApp(path: string, { isReload = false } = {}) {
     const store = createStore();
-    const router = createMemoryRouter(routes, { initialEntries: [path] });
-    store.dispatch(itemAdded({ productId, variantId, quantity: 1 }));
+    const router = createMemoryRouter(routes, {
+      initialEntries: [
+        { pathname: path, state: isReload ? historyState : null },
+      ],
+    });
+    router.subscribe(({ location }) => {
+      historyState = location.state;
+    });
+
+    if (!isReload) {
+      store.dispatch(itemAdded({ productId, variantId, quantity: 1 }));
+    }
 
     render(
       <Provider store={store}>
@@ -120,6 +138,11 @@ describe('checkout', () => {
     await user.click(
       await screen.findByRole('button', { name: 'Pay with credit card' }),
     );
+    await screen.findByRole('dialog');
+    await fillCardFields();
+  }
+
+  async function fillCardFields() {
     await user.type(getField('Número de la tarjeta'), '4242424242424242');
     await user.type(getField('Nombre en la tarjeta'), 'Ana Pérez');
     await user.type(getField('Vencimiento'), '0899');
@@ -264,12 +287,68 @@ describe('checkout', () => {
     ).toBeInTheDocument();
   }, 15000);
 
-  it('goes back to the cart when the summary has no card', async () => {
-    renderApp('/summary');
+  function reload(path: string) {
+    cleanup();
+    renderApp(path, { isReload: true });
+  }
+
+  it('opens the card again after a reload and keeps what was written', async () => {
+    renderApp('/cart');
+    await fillCard();
+    await user.type(getField('Nombres'), 'Ana');
+    await user.type(getField('Teléfono'), '300');
+
+    reload('/cart');
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Tu compra' }),
+      await screen.findByRole('dialog', { name: 'Tarjeta de crédito' }),
     ).toBeVisible();
+    expect(getField('Número de la tarjeta')).toHaveValue('');
+
+    await fillCardFields();
+    await waitFor(() => expect(getField('Nombres')).toHaveValue('Ana'));
+    expect(getField('Teléfono')).toHaveValue('300');
+  }, 15000);
+
+  it('stays closed after a reload when the customer closed it', async () => {
+    renderApp('/cart');
+    await fillCard();
+    await user.type(getField('Nombres'), 'Ana');
+    await clickButton('Cerrar');
+
+    reload('/cart');
+    await screen.findByRole('button', { name: 'Pay with credit card' });
+
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  });
+  }, 15000);
+
+  it('asks for the card again when the summary is reloaded', async () => {
+    renderApp('/cart');
+    await fillCard();
+    await fillDelivery();
+    await clickButton('Ver resumen');
+    await screen.findByRole('heading', { name: 'Confirma tu compra' });
+
+    reload('/summary');
+
+    expect(
+      await screen.findByRole('dialog', { name: 'Tarjeta de crédito' }),
+    ).toBeVisible();
+    await fillCardFields();
+    await waitFor(() =>
+      expect(getField('Dirección')).toHaveValue('Calle 10 # 20-30'),
+    );
+  }, 15000);
+
+  it.each(['/summary', '/payment'])(
+    'goes to the cart from %s without the previous steps',
+    async (path) => {
+      renderApp(path);
+
+      expect(
+        await screen.findByRole('heading', { level: 1, name: 'Tu compra' }),
+      ).toBeVisible();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    },
+  );
 });
