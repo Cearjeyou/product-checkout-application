@@ -1,32 +1,38 @@
-import { useId, type ComponentProps } from 'react';
+import { useId, type ComponentProps, type ReactNode } from 'react';
+import FieldShell from './FieldShell.tsx';
 
 interface FormFieldProps extends Omit<ComponentProps<'input'>, 'id'> {
   label: string;
   error?: string;
+  adornment?: ReactNode;
 }
 
-function FormField({ label, error, className = '', ...props }: FormFieldProps) {
+function FormField({
+  label,
+  error,
+  adornment,
+  className,
+  ...props
+}: FormFieldProps) {
   const id = useId();
-  const errorId = `${id}-error`;
 
   return (
-    <div className={`grid gap-1 ${className}`}>
-      <label htmlFor={id} className="text-sm font-medium">
-        {label}
-      </label>
-      <input
-        {...props}
-        id={id}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? errorId : undefined}
-        className="min-h-control w-full min-w-0 border border-muted bg-surface px-3 text-base text-ink aria-invalid:border-danger"
-      />
-      {error && (
-        <p id={errorId} className="text-sm text-danger">
-          {error}
-        </p>
-      )}
-    </div>
+    <FieldShell id={id} label={label} error={error} className={className}>
+      <div className="relative">
+        <input
+          {...props}
+          id={id}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
+          className={`min-h-control w-full min-w-0 border border-muted bg-surface px-3 text-base text-ink aria-invalid:border-danger ${adornment ? 'pr-16' : ''}`}
+        />
+        {adornment && (
+          <div className="pointer-events-none absolute inset-y-0 right-3 grid place-items-center">
+            {adornment}
+          </div>
+        )}
+      </div>
+    </FieldShell>
   );
 }
 

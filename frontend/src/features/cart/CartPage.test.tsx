@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router';
 import { createStore } from '@/app/store.ts';
+import CardProvider from '@/features/payment/CardProvider.tsx';
 import type { Product, ProductVariant } from '@/features/products/product.ts';
 import CartLink from './CartLink.tsx';
 import CartPage from './CartPage.tsx';
@@ -57,7 +58,9 @@ describe('CartPage', () => {
         >
           <MemoryRouter>
             <CartLink />
-            <CartPage />
+            <CardProvider>
+              <CartPage />
+            </CardProvider>
           </MemoryRouter>
         </QueryClientProvider>
       </Provider>,
