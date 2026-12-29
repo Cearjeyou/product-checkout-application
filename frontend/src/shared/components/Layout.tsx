@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
+import Footer from './Footer.tsx';
 
 interface LayoutProps {
   children: ReactNode;
@@ -13,7 +14,7 @@ function Layout({ children, headerAction }: LayoutProps) {
         <div className="page-container flex items-center justify-between gap-4 py-2">
           <Link
             to="/"
-            className="inline-flex min-h-control items-center font-display text-xl uppercase"
+            className="inline-flex min-h-control items-center font-display text-2xl uppercase md:text-3xl"
           >
             Shoes Star
           </Link>
@@ -21,11 +22,7 @@ function Layout({ children, headerAction }: LayoutProps) {
         </div>
       </header>
       <main>{children}</main>
-      <footer className="bg-ink text-canvas">
-        <p className="page-container py-6 text-sm">
-          Pago con tarjeta de crédito y envíos en Colombia
-        </p>
-      </footer>
+      <Footer />
     </div>
   );
 }

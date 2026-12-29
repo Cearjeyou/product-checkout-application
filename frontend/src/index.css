@@ -14,17 +14,20 @@
   --color-*: initial;
   --color-canvas: #f0edee;
   --color-surface: #ffffff;
+  --color-panel: #e7e4e5;
+  --color-photo: #f5f5f5;
   --color-ink: #0a090c;
   --color-deep: #07393c;
   --color-muted: #2c666e;
   --color-accent: #90ddf0;
   --color-danger: #b3261e;
 
+  --shadow-glow: 0 0 1.25rem 0
+    color-mix(in srgb, var(--color-accent) 45%, transparent);
+
   --font-sans: 'Geist Variable', system-ui, sans-serif;
   --font-display: 'Marcellus', Georgia, serif;
 
-  --text-hero: clamp(3.5rem, 19vw, 14rem);
-  --text-hero--line-height: 0.95;
   --text-title: clamp(2rem, 1.5rem + 2.5vw, 3.5rem);
   --text-title--line-height: 1.05;
   --text-heading: 1.5rem;
@@ -60,6 +63,13 @@
   @variant lg {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
+}
+
+@utility hero-photo {
+  mask-image:
+    linear-gradient(to right, transparent, black 18%, black 88%, transparent),
+    linear-gradient(to bottom, transparent, black 15%, black 85%, transparent);
+  mask-composite: intersect;
 }
 
 @utility product-detail {

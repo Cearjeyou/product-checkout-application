@@ -110,14 +110,16 @@ describe('ProductsPage', () => {
       'href',
       '/products/running-id',
     );
-    expect(screen.getByText('2 productos')).toBeVisible();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      'Calzado',
+    );
   });
 
   it('asks the API for every product of the catalog', async () => {
     respondWith(running);
 
     renderPage();
-    await screen.findByText('1 producto');
+    await screen.findByRole('article');
 
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/v1/products?limit=100',
@@ -147,6 +149,7 @@ describe('ProductsPage', () => {
     const card = await findCard('Oxford Negro');
 
     expect(card.getByText('Agotado')).toBeVisible();
+    expect(card.getByText('Sin tallas')).toBeVisible();
     expect(card.queryByText(/disponible/)).not.toBeInTheDocument();
     expect(card.queryByRole('list')).not.toBeInTheDocument();
     expect(card.getByText('Sin imagen')).toBeVisible();
@@ -241,7 +244,7 @@ describe('ProductsPage', () => {
       answer(() => Response.json(body, { status }));
       const store = placeOrder();
       renderPage(store);
-      await screen.findByText('1 producto');
+      await screen.findByRole('article');
 
       expect(countCalls('/cancellation')).toBe(1);
       expect(store.getState().purchase?.order?.reference).toBe('ORD-1');
@@ -252,7 +255,7 @@ describe('ProductsPage', () => {
       const store = placeOrder();
       store.dispatch(purchaseCompleted());
       renderPage(store);
-      await screen.findByText('1 producto');
+      await screen.findByRole('article');
 
       expect(store.getState().purchase).toBeNull();
       expect(countCalls('/cancellation')).toBe(0);
