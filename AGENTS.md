@@ -43,6 +43,14 @@ Before reporting a change as done, run the tests, the lint, the format check and
 - A column that holds one of a set of allowed values gets no enum type and no `CHECK` on its values: the code validates it. Every other rule of `database/docs/data-model.md` is a named constraint in the database.
 - Change `database/docs/data-model.md` and `data-model.dbml` together with the migration. The user exports `data-model.png` from dbdiagram.io.
 
+## Infrastructure
+
+- `infrastructure/` defines the deployed API and its database with Terraform. Its README has the commands. Run `terraform fmt -check` and `terraform validate` there after a change.
+- `terraform apply` and `terraform destroy` spend or delete the user's resources: show the plan and its cost, and wait for the answer.
+- `terraform.tfvars` holds the values of the user's deployment and git ignores it. Every variable without a default is in `terraform.tfvars.example` with an example value.
+- A secret is never a Terraform variable. Terraform generates it with an ephemeral resource, or the user saves it in Secrets Manager.
+- A backend variable without a default is also added to `api_environment` or `api_secrets` in `api.tf`: the deployed API does not start without it.
+
 ## Git workflow
 
 - `develop` is the integration branch: branches start from it and pull requests target it. `main` is updated only from `develop`.
