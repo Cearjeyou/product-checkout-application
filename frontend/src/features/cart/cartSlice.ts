@@ -1,7 +1,8 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import { z } from 'zod';
 
-const MAX_UNITS_PER_SIZE = 10;
+export const MAX_UNITS_PER_SIZE = 10;
+export const MAX_SIZES_PER_CART = 20;
 
 const cartItemSchema = z.object({
   productId: z.uuid(),
@@ -10,7 +11,7 @@ const cartItemSchema = z.object({
 });
 
 export const cartStateSchema = z.object({
-  items: z.array(cartItemSchema),
+  items: z.array(cartItemSchema).max(MAX_SIZES_PER_CART),
 });
 
 export type CartItem = z.infer<typeof cartItemSchema>;
@@ -33,12 +34,36 @@ const cartSlice = createSlice({
 
       if (existing) {
         existing.quantity = quantity;
-      } else {
+      } else if (state.items.length < MAX_SIZES_PER_CART) {
         state.items.push({ ...payload, quantity });
       }
     },
+    quantityChanged(
+      state,
+      { payload }: PayloadAction<Pick<CartItem, 'variantId' | 'quantity'>>,
+    ) {
+      const item = state.items.find(
+        ({ variantId }) => variantId === payload.variantId,
+      );
+
+      if (item) {
+        item.quantity = Math.max(
+          1,
+          Math.min(payload.quantity, MAX_UNITS_PER_SIZE),
+        );
+      }
+    },
+    itemRemoved(state, { payload: variantId }: PayloadAction<string>) {
+      state.items = state.items.filter((item) => item.variantId !== variantId);
+    },
+  },
+  selectors: {
+    selectCartItems: (state) => state.items,
+    selectCartUnits: (state) =>
+      state.items.reduce((units, item) => units + item.quantity, 0),
   },
 });
 
-export const { itemAdded } = cartSlice.actions;
+export const { itemAdded, quantityChanged, itemRemoved } = cartSlice.actions;
+export const { selectCartItems, selectCartUnits } = cartSlice.selectors;
 export default cartSlice.reducer;

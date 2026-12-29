@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { useParams } from 'react-router';
-import { ApiError } from '@/shared/api/apiClient.ts';
 import Button from '@/shared/components/Button.tsx';
 import ProductListLink from '@/shared/components/ProductListLink.tsx';
 import StatusMessage from '@/shared/components/StatusMessage.tsx';
+import { isUnknownProduct } from './isUnknownProduct.ts';
 import ProductDetail from './ProductDetail.tsx';
 import ProductDetailSkeleton from './ProductDetailSkeleton.tsx';
 import { productDetailQuery } from './productQueries.ts';
@@ -46,15 +46,9 @@ function ProductDetailPage() {
       {isPending ? (
         <ProductDetailSkeleton />
       ) : (
-        <ProductDetail product={product} />
+        <ProductDetail key={product.id} product={product} />
       )}
     </div>
-  );
-}
-
-function isUnknownProduct(error: Error) {
-  return (
-    error instanceof ApiError && (error.status === 400 || error.status === 404)
   );
 }
 
