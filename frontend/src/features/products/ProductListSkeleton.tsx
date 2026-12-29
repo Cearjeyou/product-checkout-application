@@ -7,9 +7,10 @@ function ProductListSkeleton() {
       <div className="product-grid motion-safe:animate-pulse">
         {PLACEHOLDER_KEYS.map((key) => (
           <div key={key} className="grid gap-3">
-            <div className="aspect-square bg-ink/10" />
-            <div className="h-8 bg-ink/10" />
-            <div className="h-16 bg-ink/10" />
+            <div className="bg-ink/10 pb-20">
+              <div className="aspect-square" />
+            </div>
+            <div className="h-12 bg-ink/10" />
           </div>
         ))}
       </div>

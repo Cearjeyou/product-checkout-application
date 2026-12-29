@@ -6,6 +6,7 @@ import type { ProductSummary } from './product.ts';
 import ProductCard from './ProductCard.tsx';
 import ProductListSkeleton from './ProductListSkeleton.tsx';
 import { productListQuery } from './productQueries.ts';
+import ProductsHero from './ProductsHero.tsx';
 
 const PRIORITY_PHOTOS = 4;
 
@@ -22,12 +23,7 @@ function ProductsPage() {
   return (
     <>
       <title>Calzado | Shoes Star</title>
-      <div className="bg-ink text-canvas">
-        <div className="page-container grid gap-4 pt-6 pb-8 md:pb-12">
-          <h1 className="font-display text-hero uppercase">Calzado</h1>
-          <p className="min-h-6">{list && formatTotal(list.total)}</p>
-        </div>
-      </div>
+      <ProductsHero />
       {isPending && <ProductListSkeleton />}
       {isLoadingError && (
         <StatusMessage
@@ -49,16 +45,15 @@ function ProductGrid({ products }: { products: ProductSummary[] }) {
   return (
     <ul className="page-container product-grid py-8 md:py-12">
       {products.map((product, index) => (
-        <li key={product.id}>
+        <li
+          key={product.id}
+          className="row-span-2 grid grid-rows-subgrid gap-y-3"
+        >
           <ProductCard product={product} isPriority={index < PRIORITY_PHOTOS} />
         </li>
       ))}
     </ul>
   );
-}
-
-function formatTotal(total: number) {
-  return total === 1 ? '1 producto' : `${total} productos`;
 }
 
 export default ProductsPage;

@@ -22,6 +22,7 @@ const config: Config = {
     ],
   },
   moduleNameMapper: {
+    '\\.webp$': '<rootDir>/jest.asset.ts',
     '^@/(.*)$': '<rootDir>/src/$1',
   },
   collectCoverage: true,
