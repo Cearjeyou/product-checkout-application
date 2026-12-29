@@ -7,9 +7,9 @@ import SelectField from '@/shared/components/SelectField.tsx';
 import { withFormat } from '@/shared/formatInput.ts';
 import { getDigits } from '@/shared/getDigits.ts';
 import {
+  DOCUMENT_TYPE_NAMES,
   DOCUMENT_TYPES,
   TAX_ID,
-  type DocumentType,
 } from './customerDocument.ts';
 import { deliverySchema, type Delivery } from './deliverySchema.ts';
 import { citiesQuery, departmentsQuery } from './locationQueries.ts';
@@ -21,13 +21,6 @@ interface DeliveryFormProps {
   onBack: (draft: Delivery) => void;
   onSubmit: (delivery: Delivery) => void;
 }
-
-const documentTypeNames: Record<DocumentType, string> = {
-  CC: 'Cédula de ciudadanía',
-  CE: 'Cédula de extranjería',
-  NIT: 'NIT',
-  PP: 'Pasaporte',
-};
 
 const emptyDelivery: Delivery = {
   documentType: 'CC',
@@ -84,7 +77,7 @@ function DeliveryForm({ delivery, onBack, onSubmit }: DeliveryFormProps) {
       >
         {DOCUMENT_TYPES.map((type) => (
           <option key={type} value={type}>
-            {documentTypeNames[type]}
+            {DOCUMENT_TYPE_NAMES[type]}
           </option>
         ))}
       </SelectField>

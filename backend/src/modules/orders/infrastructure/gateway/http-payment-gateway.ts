@@ -9,8 +9,13 @@ import type {
   PaymentCharge,
   PaymentGateway,
 } from '../../application/ports/payment-gateway';
+import { PaymentContractsUnavailableError } from '../../domain/errors/payment-contracts-unavailable.error';
 import { PaymentGatewayUnavailableError } from '../../domain/errors/payment-gateway-unavailable.error';
 import type { GatewayPayment } from '../../domain/gateway-payment';
+import type {
+  PaymentContract,
+  PaymentContracts,
+} from '../../domain/payment-contracts';
 import { TransactionStatus } from '../../domain/transaction-status';
 import {
   GatewayPaymentMapper,
@@ -23,6 +28,16 @@ const REJECTED_STATUSES = [400, 401, 403, 404, 422];
 
 const paymentBodySchema = z.object({ data: gatewayPaymentSchema });
 const paymentListBodySchema = z.object({ data: z.array(gatewayPaymentSchema) });
+const contractSchema = z.object({
+  permalink: z.url({ protocol: /^https$/ }),
+  acceptance_token: z.string().min(1),
+});
+const contractsBodySchema = z.object({
+  data: z.object({
+    presigned_acceptance: contractSchema,
+    presigned_personal_data_auth: contractSchema,
+  }),
+});
 const errorBodySchema = z.object({
   error: z.object({
     type: z.string().optional(),
@@ -40,7 +55,32 @@ export class HttpPaymentGateway implements PaymentGateway {
   constructor(
     private readonly http: HttpService,
     private readonly integritySecret: string,
+    private readonly publicKey: string,
   ) {}
+
+  async findContracts(): Promise<
+    Result<PaymentContracts, PaymentContractsUnavailableError>
+  > {
+    const action = 'Query of the contracts';
+    const answer = await this.send(
+      action,
+      this.http.get<unknown>('/merchants/info', {
+        headers: {
+          Authorization: null,
+          'x-merchant-public-key': this.publicKey,
+        },
+        signal: AbortSignal.timeout(QUERY_TIMEOUT_IN_MS),
+      }),
+    );
+
+    return answer
+      .andThen((received) => this.read(action, received, contractsBodySchema))
+      .map(({ data }) => ({
+        terms: toContract(data.presigned_acceptance),
+        personalData: toContract(data.presigned_personal_data_auth),
+      }))
+      .mapErr(() => new PaymentContractsUnavailableError());
+  }
 
   async charge(
     charge: PaymentCharge,
@@ -180,4 +220,11 @@ export class HttpPaymentGateway implements PaymentGateway {
       .update(`${reference}${amountInCents}${currency}${this.integritySecret}`)
       .digest('hex');
   }
+}
+
+function toContract({
+  permalink,
+  acceptance_token: token,
+}: z.infer<typeof contractSchema>): PaymentContract {
+  return { url: permalink, token };
 }

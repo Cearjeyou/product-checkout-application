@@ -1,26 +1,22 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
-  ArrayMaxSize,
-  ArrayMinSize,
-  ArrayUnique,
   Equals,
-  IsArray,
   IsDefined,
   IsEmail,
   IsIn,
-  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
   IsUUID,
   Matches,
-  Max,
   MaxLength,
-  Min,
   ValidateNested,
 } from 'class-validator';
 import { DocumentType } from '../../domain/document-type';
+import { LowerCase } from './lower-case.decorator';
+import { OrderItemRequest } from './order-item.request';
+import { OrderItems } from './order-items.decorator';
 
 const DOCUMENT_TYPES = Object.values(DocumentType);
 
@@ -28,29 +24,6 @@ const Trim = () =>
   Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : (value ?? undefined),
   );
-
-const LowerCase = () =>
-  Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.toLowerCase() : value,
-  );
-
-export class OrderItemRequest {
-  @ApiProperty({ description: 'Identificador de la talla', format: 'uuid' })
-  @LowerCase()
-  @IsUUID()
-  variantId: string;
-
-  @ApiProperty({
-    description: 'Unidades de la talla',
-    minimum: 1,
-    maximum: 10,
-    example: 2,
-  })
-  @IsInt()
-  @Min(1)
-  @Max(10)
-  quantity: number;
-}
 
 export class OrderCustomerRequest {
   @ApiProperty({ description: 'Tipo de documento', enum: DOCUMENT_TYPES })
@@ -166,20 +139,7 @@ export class OrderDeliveryRequest {
 }
 
 export class CreateOrderRequest {
-  @ApiProperty({
-    description: 'Tallas que se compran, sin repetir ninguna',
-    type: [OrderItemRequest],
-    minItems: 1,
-    maxItems: 20,
-  })
-  @IsArray()
-  @ArrayMinSize(1)
-  @ArrayMaxSize(20)
-  @ArrayUnique((item?: OrderItemRequest) => item?.variantId, {
-    message: 'items must not repeat a variantId',
-  })
-  @ValidateNested({ each: true })
-  @Type(() => OrderItemRequest)
+  @OrderItems()
   items: OrderItemRequest[];
 
   @ApiProperty({

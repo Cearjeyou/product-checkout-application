@@ -2,6 +2,13 @@ export const DOCUMENT_TYPES = ['CC', 'CE', 'NIT', 'PP'] as const;
 
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 
+export const DOCUMENT_TYPE_NAMES: Record<DocumentType, string> = {
+  CC: 'Cédula de ciudadanía',
+  CE: 'Cédula de extranjería',
+  NIT: 'NIT',
+  PP: 'Pasaporte',
+};
+
 export const TAX_ID: DocumentType = 'NIT';
 
 const TAX_ID_WEIGHTS = [41, 37, 29, 23, 19, 17, 13, 7, 3];

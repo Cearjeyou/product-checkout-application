@@ -11,12 +11,14 @@ import { Logger } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import type { Env } from '../../../../config/env.schema';
+import { PaymentContractsUnavailableError } from '../../domain/errors/payment-contracts-unavailable.error';
 import { PaymentGatewayUnavailableError } from '../../domain/errors/payment-gateway-unavailable.error';
 import { HttpPaymentGateway } from './http-payment-gateway';
 import { createPaymentGatewayHttpOptions } from './payment-gateway-http.options';
 
 const PRIVATE_KEY = 'example-private-key';
 const INTEGRITY_SECRET = 'example-integrity-secret';
+const PUBLIC_KEY = 'example-public-key';
 
 const CHARGE = {
   reference: 'TRX-B4N8WZ6HRC',
@@ -53,6 +55,7 @@ interface ReceivedRequest {
   method?: string;
   url?: string;
   authorization?: string;
+  publicKey?: string | string[];
   body: string;
 }
 
@@ -74,6 +77,7 @@ describe('HttpPaymentGateway', () => {
       method: request.method,
       url: request.url,
       authorization: request.headers.authorization,
+      publicKey: request.headers['x-merchant-public-key'],
       body,
     });
     reply(response);
@@ -110,6 +114,7 @@ describe('HttpPaymentGateway', () => {
     gateway = new HttpPaymentGateway(
       moduleRef.get(HttpService),
       INTEGRITY_SECRET,
+      PUBLIC_KEY,
     );
   });
 
@@ -142,6 +147,62 @@ describe('HttpPaymentGateway', () => {
 
     return result.value;
   }
+
+  describe('findContracts', () => {
+    const contract = (name: string) => ({
+      permalink: `https://contracts.example/${name}.pdf`,
+      acceptance_token: `${name}-token`,
+    });
+
+    it('asks with the public key and without the private one', async () => {
+      answer(200, {
+        data: {
+          presigned_acceptance: contract('terms'),
+          presigned_personal_data_auth: contract('data'),
+        },
+      });
+
+      expect(valueOf(await gateway.findContracts())).toEqual({
+        terms: {
+          url: 'https://contracts.example/terms.pdf',
+          token: 'terms-token',
+        },
+        personalData: {
+          url: 'https://contracts.example/data.pdf',
+          token: 'data-token',
+        },
+      });
+      expect(received[0]).toMatchObject({
+        method: 'GET',
+        url: '/v1/merchants/info',
+        publicKey: PUBLIC_KEY,
+        authorization: undefined,
+      });
+    });
+
+    it.each([
+      [500, {}],
+      [200, { data: { presigned_acceptance: contract('terms') } }],
+      [
+        200,
+        {
+          data: {
+            presigned_acceptance: {
+              ...contract('terms'),
+              permalink: 'javascript:alert(1)',
+            },
+            presigned_personal_data_auth: contract('data'),
+          },
+        },
+      ],
+    ])('fails when the gateway answers %i with %j', async (status, body) => {
+      answer(status, body);
+
+      const { error } = (await gateway.findContracts()) as { error?: unknown };
+
+      expect(error).toBeInstanceOf(PaymentContractsUnavailableError);
+    });
+  });
 
   describe('charge', () => {
     it('sends the payment, signed and with the private key', async () => {
@@ -358,6 +419,7 @@ describe('HttpPaymentGateway', () => {
         defaults: {},
       } as never),
       INTEGRITY_SECRET,
+      PUBLIC_KEY,
     );
 
     await expectUnavailable(broken.findById(PAYMENT.id));

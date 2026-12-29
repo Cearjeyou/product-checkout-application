@@ -1,6 +1,8 @@
 import type { Result } from '../../../../shared/domain/result';
+import type { PaymentContractsUnavailableError } from '../../domain/errors/payment-contracts-unavailable.error';
 import type { PaymentGatewayUnavailableError } from '../../domain/errors/payment-gateway-unavailable.error';
 import type { GatewayPayment } from '../../domain/gateway-payment';
+import type { PaymentContracts } from '../../domain/payment-contracts';
 
 export interface PaymentCharge {
   readonly reference: string;
@@ -14,6 +16,9 @@ export interface PaymentCharge {
 }
 
 export interface PaymentGateway {
+  findContracts(): Promise<
+    Result<PaymentContracts, PaymentContractsUnavailableError>
+  >;
   charge(
     charge: PaymentCharge,
   ): Promise<Result<GatewayPayment, PaymentGatewayUnavailableError>>;
