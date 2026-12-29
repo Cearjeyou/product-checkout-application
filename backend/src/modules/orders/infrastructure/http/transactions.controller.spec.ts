@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -6,7 +7,9 @@ import { setupApp } from '../../../../app.setup';
 import { err, ok } from '../../../../shared/domain/result';
 import { GetPaymentUseCase } from '../../application/use-cases/get-payment.use-case';
 import { PayTransactionUseCase } from '../../application/use-cases/pay-transaction.use-case';
+import { RetryPaymentUseCase } from '../../application/use-cases/retry-payment.use-case';
 import { PaymentGatewayUnavailableError } from '../../domain/errors/payment-gateway-unavailable.error';
+import { PaymentInProgressError } from '../../domain/errors/payment-in-progress.error';
 import { TransactionNotFoundError } from '../../domain/errors/transaction-not-found.error';
 import { Payment } from '../../domain/payment';
 import { OrderAccessToken } from './order-access-token';
@@ -15,7 +18,9 @@ import { TransactionsController } from './transactions.controller';
 const ACCESS_TOKEN = new OrderAccessToken('example-secret');
 const ORDER = 'ORD-7K3M9QX2TV';
 const TRANSACTION = 'TRX-B4N8WZ6HRC';
-const PATH = `/api/v1/orders/${ORDER}/transactions/${TRANSACTION}`;
+const COLLECTION = `/api/v1/orders/${ORDER}/transactions`;
+const PATH = `${COLLECTION}/${TRANSACTION}`;
+const RETRY_ID = randomUUID();
 
 const BODY = {
   cardToken: 'example-card-token',
@@ -50,6 +55,7 @@ const NOT_SENT = {
 };
 
 describe('TransactionsController', () => {
+  const retryPayment = { execute: jest.fn() };
   const payTransaction = { execute: jest.fn() };
   const getPayment = { execute: jest.fn() };
   let app: INestApplication<App>;
@@ -58,6 +64,7 @@ describe('TransactionsController', () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [TransactionsController],
       providers: [
+        { provide: RetryPaymentUseCase, useValue: retryPayment },
         { provide: PayTransactionUseCase, useValue: payTransaction },
         { provide: GetPaymentUseCase, useValue: getPayment },
         { provide: OrderAccessToken, useValue: ACCESS_TOKEN },
@@ -74,6 +81,9 @@ describe('TransactionsController', () => {
   });
 
   beforeEach(() => {
+    retryPayment.execute
+      .mockReset()
+      .mockResolvedValue(ok(new Payment(PAYMENT)));
     payTransaction.execute
       .mockReset()
       .mockResolvedValue(ok(new Payment(PAYMENT)));
@@ -92,6 +102,50 @@ describe('TransactionsController', () => {
       .get(PATH)
       .set('Authorization', `Bearer ${token}`);
   }
+
+  describe('POST', () => {
+    function retry(key: string, token = ACCESS_TOKEN.sign(ORDER)) {
+      return request(app.getHttpServer())
+        .post(COLLECTION)
+        .set('Authorization', `Bearer ${token}`)
+        .set('Idempotency-Key', key);
+    }
+
+    it('answers 201 with the transaction of the new attempt', async () => {
+      const response = await retry(RETRY_ID).expect(201);
+
+      expect(response.body).toEqual(NOT_SENT);
+      expect(retryPayment.execute).toHaveBeenCalledWith({
+        orderReference: ORDER,
+        idempotencyKey: RETRY_ID,
+      });
+    });
+
+    it('answers 409 while the order has a payment in progress', async () => {
+      retryPayment.execute.mockResolvedValue(err(new PaymentInProgressError()));
+
+      const response = await retry(RETRY_ID).expect(409);
+
+      expect(response.body).toEqual({
+        message: 'The order already has a payment in progress',
+        error: 'Conflict',
+        statusCode: 409,
+        errorCode: 'PAYMENT.IN_PROGRESS',
+      });
+    });
+
+    it('answers 400 without a valid key', async () => {
+      await retry('not-a-uuid').expect(400);
+
+      expect(retryPayment.execute).not.toHaveBeenCalled();
+    });
+
+    it('answers 401 with the token of another order', async () => {
+      await retry(RETRY_ID, ACCESS_TOKEN.sign('ORD-0000000000')).expect(401);
+
+      expect(retryPayment.execute).not.toHaveBeenCalled();
+    });
+  });
 
   describe('GET', () => {
     it('answers the transaction, and nothing else', async () => {

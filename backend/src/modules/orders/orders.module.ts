@@ -35,6 +35,7 @@ import { CreateOrderUseCase } from './application/use-cases/create-order.use-cas
 import { GetPaymentUseCase } from './application/use-cases/get-payment.use-case';
 import { PayTransactionUseCase } from './application/use-cases/pay-transaction.use-case';
 import { ResolvePaymentsUseCase } from './application/use-cases/resolve-payments.use-case';
+import { RetryPaymentUseCase } from './application/use-cases/retry-payment.use-case';
 import { HttpPaymentGateway } from './infrastructure/gateway/http-payment-gateway';
 import { createPaymentGatewayHttpOptions } from './infrastructure/gateway/payment-gateway-http.options';
 import { OrderAccessToken } from './infrastructure/http/order-access-token';
@@ -127,6 +128,14 @@ import { ResolvePaymentsTask } from './infrastructure/scheduling/resolve-payment
       useFactory: (payments: PaymentRepository, gateway: PaymentGateway) =>
         new PayTransactionUseCase(payments, gateway),
       inject: [PAYMENT_REPOSITORY, PAYMENT_GATEWAY],
+    },
+    {
+      provide: RetryPaymentUseCase,
+      useFactory: (
+        payments: PaymentRepository,
+        references: ReferenceGenerator,
+      ) => new RetryPaymentUseCase(payments, references),
+      inject: [PAYMENT_REPOSITORY, REFERENCE_GENERATOR],
     },
     {
       provide: GetPaymentUseCase,

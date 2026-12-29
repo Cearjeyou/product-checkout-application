@@ -111,7 +111,7 @@ La cabecera `Idempotency-Key` es obligatoria y lleva un UUID por compra. Repetir
 | 400       | Los datos no son válidos, o la solicitud incluye un campo que no existe, como un monto o un dato de tarjeta               |
 | 404       | Una talla no existe o su producto no se vende (`ORDER.VARIANT_NOT_FOUND`), o la ciudad no existe (`ORDER.CITY_NOT_FOUND`) |
 | 409       | Una talla no tiene unidades suficientes (`ORDER.INSUFFICIENT_STOCK`)                                                      |
-| 422       | La clave ya se usó con una compra distinta (`ORDER.IDEMPOTENCY_KEY_REUSED`)                                               |
+| 422       | La clave ya se usó con otra solicitud (`ORDER.IDEMPOTENCY_KEY_REUSED`)                                                    |
 
 Swagger documenta las rutas en `/api/docs`.
 
@@ -119,18 +119,22 @@ Swagger documenta las rutas en `/api/docs`.
 
 | Ruta                                                                             | Qué hace                                                                                       |
 | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `POST /api/v1/orders/:orderReference/transactions`                               | Crea un nuevo intento de pago. Responde 201 con la transacción, en `PENDING`                   |
 | `POST /api/v1/orders/:orderReference/transactions/:transactionReference/payment` | Envía el pago a la pasarela. Responde 200 con la transacción, en `PENDING` mientras se procesa |
 | `GET /api/v1/orders/:orderReference/transactions/:transactionReference`          | 200 con el estado de la transacción (`status`) y el de su orden (`orderStatus`)                |
 
-Las dos exigen la cabecera `Authorization: Bearer` con el `accessToken` de la orden. La tarjeta no pasa por la API: el pago recibe el token que da la pasarela, las cuotas y los tokens de los dos contratos que aceptó el comprador. Ninguno se guarda.
+Las tres exigen la cabecera `Authorization: Bearer` con el `accessToken` de la orden. La tarjeta no pasa por la API: el pago recibe el token que da la pasarela, las cuotas y los tokens de los dos contratos que aceptó el comprador. Ninguno se guarda.
 
-| Respuesta | Cuándo                                                                                                            |
-| --------- | ----------------------------------------------------------------------------------------------------------------- |
-| 400       | Los datos no son válidos                                                                                          |
-| 401       | Falta el token de acceso o no es el de la orden                                                                   |
-| 404       | La transacción no es de la orden (`PAYMENT.TRANSACTION_NOT_FOUND`)                                                |
-| 409       | El pago ya se envió (`PAYMENT.ALREADY_SENT`), o la orden no está pendiente o venció (`PAYMENT.ORDER_NOT_PAYABLE`) |
-| 503       | La pasarela no respondió (`PAYMENT.GATEWAY_UNAVAILABLE`)                                                          |
+Un nuevo intento solo se crea si la orden está pendiente, no ha vencido y no tiene otra transacción en `PENDING`, enviada o no. Cobra el total de la orden y no cambia su hora límite. La cabecera `Idempotency-Key` lleva un UUID por intento: repetir la solicitud con la misma clave devuelve la transacción que ya existe.
+
+| Respuesta | Cuándo                                                                                                                                                                       |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400       | Los datos no son válidos, o falta la cabecera `Idempotency-Key`                                                                                                              |
+| 401       | Falta el token de acceso o no es el de la orden                                                                                                                              |
+| 404       | La transacción no es de la orden (`PAYMENT.TRANSACTION_NOT_FOUND`)                                                                                                           |
+| 409       | El pago ya se envió (`PAYMENT.ALREADY_SENT`), la orden tiene otro pago en curso (`PAYMENT.IN_PROGRESS`), o la orden no está pendiente o venció (`PAYMENT.ORDER_NOT_PAYABLE`) |
+| 422       | La clave ya se usó con otra solicitud (`ORDER.IDEMPOTENCY_KEY_REUSED`)                                                                                                       |
+| 503       | La pasarela no respondió (`PAYMENT.GATEWAY_UNAVAILABLE`)                                                                                                                     |
 
 Una tarea pregunta a la pasarela cada 3 segundos por los pagos enviados que no tienen resultado. Si la pasarela no respondió al cobrar, la tarea busca el pago por el número de la transacción: si existe, guarda su estado, y si no aparece a los 2 minutos, la transacción queda en `ERROR`.
 

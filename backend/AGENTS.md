@@ -65,6 +65,7 @@ When a task says how to test, follow it. When it says nothing, cover the behavio
 - A charge without an answer is not a failed charge. The transaction stays `PENDING` until the gateway confirms that the payment does not exist.
 - A write that depends on the state of an order locks its row first, as `TypeOrmPaymentRepository.send` does. It changes `stocks` last, sorted by variant id.
 - Only `PaymentRepository.saveResult` stores the result of a payment: it also closes the order, and it ignores a transaction that already has a result.
+- Only `PaymentRepository.retry` adds a transaction to an existing order: an order never has two `PENDING` transactions, because two approvals would charge twice.
 - A route under `orders/:orderReference` uses `OrderAccessGuard`.
 - A test never calls the gateway. An end-to-end spec replaces `PAYMENT_GATEWAY` and `ResolvePaymentsTask`, as `payments.e2e-spec.ts` does.
 

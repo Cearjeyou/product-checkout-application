@@ -74,10 +74,10 @@ export class OrdersController {
     },
   })
   @ApiUnprocessableEntityResponse({
-    description: 'La clave ya se usó con una compra distinta',
+    description: 'La clave ya se usó con otra solicitud',
     type: ErrorResponse,
     example: {
-      message: 'The idempotency key was already used with a different order',
+      message: 'The idempotency key was already used with a different request',
       error: 'Unprocessable Entity',
       statusCode: 422,
       errorCode: 'ORDER.IDEMPOTENCY_KEY_REUSED',
