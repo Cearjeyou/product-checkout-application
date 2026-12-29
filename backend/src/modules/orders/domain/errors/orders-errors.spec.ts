@@ -8,6 +8,7 @@ import { InvalidDocumentError } from './invalid-document.error';
 import { OrderNotPayableError } from './order-not-payable.error';
 import { PaymentAlreadySentError } from './payment-already-sent.error';
 import { PaymentGatewayUnavailableError } from './payment-gateway-unavailable.error';
+import { PaymentInProgressError } from './payment-in-progress.error';
 import { TransactionNotFoundError } from './transaction-not-found.error';
 import { VariantNotFoundError } from './variant-not-found.error';
 
@@ -53,7 +54,7 @@ describe('order errors', () => {
       error: new IdempotencyKeyReusedError(),
       code: 'ORDER.IDEMPOTENCY_KEY_REUSED',
       kind: 'unprocessable',
-      message: 'The idempotency key was already used with a different order',
+      message: 'The idempotency key was already used with a different request',
     },
     {
       error: new TransactionNotFoundError(),
@@ -66,6 +67,12 @@ describe('order errors', () => {
       code: 'PAYMENT.ALREADY_SENT',
       kind: 'conflict',
       message: 'The payment of this transaction was already sent',
+    },
+    {
+      error: new PaymentInProgressError(),
+      code: 'PAYMENT.IN_PROGRESS',
+      kind: 'conflict',
+      message: 'The order already has a payment in progress',
     },
     {
       error: new OrderNotPayableError(),

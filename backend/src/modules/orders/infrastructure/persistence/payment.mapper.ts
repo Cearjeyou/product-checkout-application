@@ -1,16 +1,11 @@
-import { Payment } from '../../domain/payment';
+import { Payment, type PaymentOrder } from '../../domain/payment';
 import type { OrderEntity } from './order.entity';
 import type { TransactionEntity } from './transaction.entity';
 
 export class PaymentMapper {
   static toDomain(transaction: TransactionEntity, order: OrderEntity): Payment {
     return new Payment({
-      order: {
-        reference: order.reference,
-        status: order.status,
-        expiresAt: order.expiresAt,
-        customerEmail: order.customerEmail,
-      },
+      order: PaymentMapper.toOrder(order),
       reference: transaction.reference,
       status: transaction.status,
       amountInCents: transaction.amountInCents,
@@ -24,5 +19,14 @@ export class PaymentMapper {
       gatewayStatusMessage: transaction.gatewayStatusMessage ?? undefined,
       finalizedAt: transaction.finalizedAt ?? undefined,
     });
+  }
+
+  static toOrder(order: OrderEntity): PaymentOrder {
+    return {
+      reference: order.reference,
+      status: order.status,
+      expiresAt: order.expiresAt,
+      customerEmail: order.customerEmail,
+    };
   }
 }

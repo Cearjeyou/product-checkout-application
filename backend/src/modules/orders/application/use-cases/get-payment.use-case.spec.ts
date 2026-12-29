@@ -11,6 +11,7 @@ describe('GetPaymentUseCase', () => {
   const useCase = new GetPaymentUseCase({
     find,
     findWithoutResult: jest.fn(),
+    retry: jest.fn(),
     send: jest.fn(),
     saveResult: jest.fn(),
   });

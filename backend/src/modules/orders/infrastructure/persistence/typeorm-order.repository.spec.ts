@@ -4,6 +4,7 @@ import { Customer } from '../../domain/customer';
 import { CustomerDocument } from '../../domain/customer-document';
 import { Delivery } from '../../domain/delivery';
 import { DuplicateOrderError } from '../../domain/errors/duplicate-order.error';
+import { IdempotencyKeyReusedError } from '../../domain/errors/idempotency-key-reused.error';
 import { InsufficientStockError } from '../../domain/errors/insufficient-stock.error';
 import { Order } from '../../domain/order';
 import { OrderItem } from '../../domain/order-item';
@@ -266,6 +267,16 @@ describe('TypeOrmOrderRepository', () => {
 
       expect(result.isErr() && result.error).toBeInstanceOf(
         DuplicateOrderError,
+      );
+    });
+
+    it('rejects a key that belongs to a payment of another order', async () => {
+      insert.mockRejectedValue(queryError('uq_transactions_idempotency_key'));
+
+      const result = await repository.create(orderOf());
+
+      expect(result.isErr() && result.error).toBeInstanceOf(
+        IdempotencyKeyReusedError,
       );
     });
 
