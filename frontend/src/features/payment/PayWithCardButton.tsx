@@ -1,7 +1,11 @@
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useAppDispatch, useAppSelector } from '@/app/hooks.ts';
 import DeliveryForm from '@/features/delivery/DeliveryForm.tsx';
+import {
+  deliveryDraftChanged,
+  selectDeliveryDraft,
+} from '@/features/delivery/deliveryDraftSlice.ts';
 import type { Delivery } from '@/features/delivery/deliverySchema.ts';
 import {
   deliverySaved,
@@ -12,11 +16,9 @@ import Modal from '@/shared/components/Modal.tsx';
 import CardForm from './CardForm.tsx';
 import { useCard } from './cardContext.ts';
 import type { Card } from './cardSchema.ts';
-import { EDIT_PAYMENT_STATE, RETRY_PAYMENT_STATE } from './editPaymentState.ts';
+import { DELIVERY_STEP_STATE, CARD_STEP_STATE } from './checkoutSteps.ts';
 
-type Step = 'card' | 'delivery';
-
-const steps: Record<Step, { title: string; position: number }> = {
+const steps = {
   card: { title: 'Tarjeta de crédito', position: 1 },
   delivery: { title: 'Datos de entrega', position: 2 },
 };
@@ -31,29 +33,23 @@ function PayWithCardButton({ disabled }: PayWithCardButtonProps) {
   const location = useLocation();
   const { card, saveCard } = useCard();
   const savedDelivery = useAppSelector(selectDelivery);
-  const isEditing = location.state === EDIT_PAYMENT_STATE && card !== undefined;
-  const isRetrying = location.state === RETRY_PAYMENT_STATE;
-  const [isOpen, setIsOpen] = useState(!disabled && (isEditing || isRetrying));
-  const [step, setStep] = useState<Step>(isEditing ? 'delivery' : 'card');
-  const [draft, setDraft] = useState<Delivery | null>(savedDelivery);
-  const { title, position } = steps[step];
+  const draft = useAppSelector(selectDeliveryDraft);
+  const isDeliveryStep = location.state === DELIVERY_STEP_STATE && card;
+  const isOpen =
+    !disabled &&
+    [CARD_STEP_STATE, DELIVERY_STEP_STATE].includes(location.state as string);
+  const { title, position } = isDeliveryStep ? steps.delivery : steps.card;
   const focusStep = useCallback((element: HTMLElement | null) => {
     element?.focus();
   }, []);
 
-  function handleOpenChange(isNowOpen: boolean) {
-    setIsOpen(isNowOpen);
-    setStep('card');
+  function goToStep(state: string | null) {
+    void navigate('.', { replace: true, state, preventScrollReset: true });
   }
 
   function handleCardSubmit(submitted: Card) {
     saveCard(submitted);
-    setStep('delivery');
-  }
-
-  function handleBack(values: Delivery) {
-    setDraft(values);
-    setStep('card');
+    goToStep(DELIVERY_STEP_STATE);
   }
 
   function handleDeliverySubmit(submitted: Delivery) {
@@ -65,7 +61,7 @@ function PayWithCardButton({ disabled }: PayWithCardButtonProps) {
     <Modal
       title={title}
       open={isOpen}
-      onOpenChange={handleOpenChange}
+      onOpenChange={(isNowOpen) => goToStep(isNowOpen ? CARD_STEP_STATE : null)}
       trigger={
         <Button disabled={disabled} lang="en">
           Pay with credit card
@@ -74,21 +70,22 @@ function PayWithCardButton({ disabled }: PayWithCardButtonProps) {
     >
       <div className="grid gap-4">
         <p
-          key={step}
+          key={position}
           ref={focusStep}
           tabIndex={-1}
           className="text-sm text-muted outline-none"
         >
           Paso {position} de {Object.keys(steps).length}
         </p>
-        {step === 'card' ? (
-          <CardForm card={card} onSubmit={handleCardSubmit} />
-        ) : (
+        {isDeliveryStep ? (
           <DeliveryForm
-            delivery={draft}
-            onBack={handleBack}
+            delivery={draft ?? savedDelivery}
+            onChange={(values) => dispatch(deliveryDraftChanged(values))}
+            onBack={() => goToStep(CARD_STEP_STATE)}
             onSubmit={handleDeliverySubmit}
           />
+        ) : (
+          <CardForm card={card} onSubmit={handleCardSubmit} />
         )}
       </div>
     </Modal>

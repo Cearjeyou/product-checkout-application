@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import AmountsBreakdown from '@/features/summary/AmountsBreakdown.tsx';
-import { RETRY_PAYMENT_STATE } from './editPaymentState.ts';
+import { CARD_STEP_STATE } from './checkoutSteps.ts';
 import { orderQuery, type Payment } from './paymentQueries.ts';
 import type { PlacedOrder } from './purchaseSlice.ts';
 
@@ -72,7 +72,7 @@ function FailedPayment({ payment }: { payment: Payment }) {
       <div className="grid gap-4 md:grid-cols-2">
         <Link
           to="/cart"
-          state={RETRY_PAYMENT_STATE}
+          state={CARD_STEP_STATE}
           className={`${buttonClasses} bg-ink text-canvas hover:bg-deep`}
         >
           Intentar de nuevo

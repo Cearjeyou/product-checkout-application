@@ -13,7 +13,7 @@ import {
 import { PHONE_PREFIX } from '@/features/delivery/phone.ts';
 import { detectCardBrand } from '@/features/payment/cardNumber.ts';
 import type { Card } from '@/features/payment/cardSchema.ts';
-import { EDIT_PAYMENT_STATE } from '@/features/payment/editPaymentState.ts';
+import { DELIVERY_STEP_STATE } from '@/features/payment/checkoutSteps.ts';
 import { getDigits } from '@/shared/getDigits.ts';
 
 const VISIBLE_CARD_DIGITS = 4;
@@ -65,7 +65,7 @@ function PaymentDetails({ delivery, card }: PaymentDetailsProps) {
       </section>
       <Link
         to="/cart"
-        state={EDIT_PAYMENT_STATE}
+        state={DELIVERY_STEP_STATE}
         className="inline-flex min-h-control items-center justify-self-start text-accent underline underline-offset-4 outline-accent"
       >
         Editar tarjeta y entrega

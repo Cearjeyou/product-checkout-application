@@ -27,6 +27,7 @@ const delivery: Delivery = {
   additionalDetails: '',
 };
 
+const deliveryDraft: Delivery = { ...delivery, phone: '300', cityId: '' };
 const purchase: PurchaseState = {
   idempotencyKey: '8e03978e-40d5-43e8-bc93-6894a57f9324',
   request: '{}',
@@ -50,17 +51,22 @@ describe('persistedState', () => {
   });
 
   it('recovers what was saved', () => {
-    savePersistedState({ cart, delivery, purchase });
+    savePersistedState({ cart, delivery, deliveryDraft, purchase });
 
-    expect(loadPersistedState()).toEqual({ cart, delivery, purchase });
+    expect(loadPersistedState()).toEqual({
+      cart,
+      delivery,
+      deliveryDraft,
+      purchase,
+    });
   });
 
   it('keeps the personal data only until the tab closes', () => {
-    savePersistedState({ cart, delivery, purchase });
+    savePersistedState({ cart, delivery, deliveryDraft, purchase });
 
     expect(localStorage.getItem('shoes-star')).toBe(JSON.stringify({ cart }));
     expect(sessionStorage.getItem('shoes-star')).toBe(
-      JSON.stringify({ delivery, purchase }),
+      JSON.stringify({ delivery, deliveryDraft, purchase }),
     );
   });
 
@@ -68,6 +74,7 @@ describe('persistedState', () => {
     const state = {
       cart,
       delivery,
+      deliveryDraft,
       purchase,
       card: { number: '4242424242424242' },
     };
@@ -97,10 +104,14 @@ describe('persistedState', () => {
   });
 
   it('keeps the cart when the delivery is not valid', () => {
-    savePersistedState({ cart, delivery, purchase });
+    savePersistedState({ cart, delivery, deliveryDraft, purchase });
     sessionStorage.setItem(
       'shoes-star',
-      JSON.stringify({ delivery: { ...delivery, phone: '123' }, purchase }),
+      JSON.stringify({
+        delivery: { ...delivery, phone: '123' },
+        deliveryDraft,
+        purchase,
+      }),
     );
 
     expect(loadPersistedState()).toEqual({ cart });
@@ -114,7 +125,7 @@ describe('persistedState', () => {
     jest.spyOn(Storage.prototype, 'setItem').mockImplementation(block);
 
     expect(() =>
-      savePersistedState({ cart, delivery, purchase }),
+      savePersistedState({ cart, delivery, deliveryDraft, purchase }),
     ).not.toThrow();
     expect(loadPersistedState()).toEqual({});
   });

@@ -56,6 +56,15 @@ const customerShape = z.object({
   businessName: z.string(),
 });
 
+export const deliveryDraftSchema: z.ZodType<Delivery> = customerShape.extend({
+  email: z.string(),
+  phone: z.string(),
+  departmentId: z.string(),
+  cityId: z.string(),
+  addressLine: z.string(),
+  additionalDetails: z.string(),
+});
+
 export const deliverySchema = fieldsSchema.check(
   z.superRefine(
     (delivery: Delivery, context) => {

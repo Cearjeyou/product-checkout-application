@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { EDIT_PAYMENT_STATE } from '@/features/payment/editPaymentState.ts';
+import { DELIVERY_STEP_STATE } from '@/features/payment/checkoutSteps.ts';
 import { CardRejectedError } from '@/features/payment/tokenizeCard.ts';
 import { ApiError } from '@/shared/api/apiClient.ts';
 import InlineAlert from './InlineAlert.tsx';
@@ -17,7 +17,7 @@ function PaymentError({ error }: { error: Error }) {
     return (
       <InlineAlert
         action={
-          <Link to="/cart" state={EDIT_PAYMENT_STATE} className={linkClasses}>
+          <Link to="/cart" state={DELIVERY_STEP_STATE} className={linkClasses}>
             Editar tarjeta y entrega
           </Link>
         }

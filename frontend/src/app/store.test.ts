@@ -19,6 +19,7 @@ describe('createStore', () => {
     expect(createStore().getState()).toEqual({
       cart: { items: [item] },
       delivery: null,
+      deliveryDraft: null,
       purchase: null,
     });
   });
@@ -29,6 +30,7 @@ describe('createStore', () => {
     expect(createStore().getState()).toEqual({
       cart: { items: [] },
       delivery: null,
+      deliveryDraft: null,
       purchase: null,
     });
   });
