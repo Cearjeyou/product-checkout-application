@@ -34,17 +34,20 @@ La API toma su configuración de las variables de entorno y del archivo `.env` d
 cp .env.example .env
 ```
 
-| Variable                    | Obligatoria | Valor por defecto | Qué es                                                                               |
-| --------------------------- | ----------- | ----------------- | ------------------------------------------------------------------------------------ |
-| `PORT`                      | No          | `3000`            | Puerto en el que escucha la API                                                      |
-| `DB_HOST`                   | Sí          |                   | Host del servidor de PostgreSQL                                                      |
-| `DB_PORT`                   | Sí          |                   | Puerto del servidor de PostgreSQL                                                    |
-| `DB_NAME`                   | Sí          |                   | Nombre de la base de datos                                                           |
-| `DB_USER`                   | Sí          |                   | Usuario con el que se conecta la API                                                 |
-| `DB_PASSWORD`               | Sí          |                   | Contraseña de ese usuario                                                            |
-| `PRODUCT_IMAGES_BASE_URL`   | Sí          |                   | URL base desde la que se sirven las imágenes de los productos                        |
-| `ORDER_EXPIRATION_MINUTES`  | Sí          |                   | Minutos que una orden sin pagar conserva reservadas sus unidades                     |
-| `ORDER_ACCESS_TOKEN_SECRET` | Sí          |                   | Secreto con el que se firma el token de acceso de cada orden, de 32 caracteres o más |
+| Variable                           | Obligatoria | Valor por defecto | Qué es                                                                               |
+| ---------------------------------- | ----------- | ----------------- | ------------------------------------------------------------------------------------ |
+| `PORT`                             | No          | `3000`            | Puerto en el que escucha la API                                                      |
+| `DB_HOST`                          | Sí          |                   | Host del servidor de PostgreSQL                                                      |
+| `DB_PORT`                          | Sí          |                   | Puerto del servidor de PostgreSQL                                                    |
+| `DB_NAME`                          | Sí          |                   | Nombre de la base de datos                                                           |
+| `DB_USER`                          | Sí          |                   | Usuario con el que se conecta la API                                                 |
+| `DB_PASSWORD`                      | Sí          |                   | Contraseña de ese usuario                                                            |
+| `PRODUCT_IMAGES_BASE_URL`          | Sí          |                   | URL base desde la que se sirven las imágenes de los productos                        |
+| `ORDER_EXPIRATION_MINUTES`         | Sí          |                   | Minutos que una orden sin pagar conserva reservadas sus unidades                     |
+| `ORDER_ACCESS_TOKEN_SECRET`        | Sí          |                   | Secreto con el que se firma el token de acceso de cada orden, de 32 caracteres o más |
+| `PAYMENT_GATEWAY_BASE_URL`         | Sí          |                   | URL base de la API de la pasarela de pago, en su ambiente de sandbox. Solo HTTPS     |
+| `PAYMENT_GATEWAY_PRIVATE_KEY`      | Sí          |                   | Llave privada con la que la API envía los pagos                                      |
+| `PAYMENT_GATEWAY_INTEGRITY_SECRET` | Sí          |                   | Secreto con el que se firman la referencia y el monto de cada pago                   |
 
 `src/config/env.schema.ts` declara cada variable y sus reglas. La API las valida al arrancar: si una no es válida o falta una obligatoria, no arranca y el error nombra la variable sin mostrar su valor.
 
@@ -120,7 +123,7 @@ Los casos de uso siguen Railway Oriented Programming: cada paso devuelve un resu
 | ----------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Result`                | `src/shared/domain/result.ts`                               | Es un éxito (`ok`) o un fallo (`err`). `andThen` encadena pasos y se detiene en el primer fallo. `ResultAsync` encadena pasos asíncronos y `toPromise()` entrega la promesa con el resultado |
 | `DomainError`           | `src/shared/domain/domain-error.ts`                         | Clase base de los errores de dominio. Cada error tiene un código (`code`) y una categoría (`kind`)                                                                                           |
-| `DomainErrorKind`       | `src/shared/domain/domain-error-kind.ts`                    | Las categorías: `not_found`, `conflict`, `invalid` y `unprocessable`                                                                                                                         |
+| `DomainErrorKind`       | `src/shared/domain/domain-error-kind.ts`                    | Las categorías: `not_found`, `conflict`, `invalid`, `unprocessable` y `unavailable`                                                                                                          |
 | `valueOrThrow`          | `src/shared/infrastructure/http/value-or-throw.ts`          | Devuelve el valor de un resultado o lanza su error de dominio. Es lo que llama un controlador                                                                                                |
 | `GlobalExceptionFilter` | `src/shared/infrastructure/http/global-exception.filter.ts` | Convierte en respuesta HTTP todo lo que se lanza al atender una petición                                                                                                                     |
 
@@ -132,6 +135,7 @@ Los casos de uso siguen Railway Oriented Programming: cada paso devuelve un resu
 | Un error de dominio de categoría `conflict`               | 409, con el código del error en `errorCode` |
 | Un error de dominio de categoría `invalid`                | 400, con el código del error en `errorCode` |
 | Un error de dominio de categoría `unprocessable`          | 422, con el código del error en `errorCode` |
+| Un error de dominio de categoría `unavailable`            | 503, con el código del error en `errorCode` |
 | Una excepción HTTP de NestJS, como un error de validación | La de NestJS, sin cambios                   |
 | Cualquier otro error                                      | 500 con el mensaje `Internal server error`  |
 

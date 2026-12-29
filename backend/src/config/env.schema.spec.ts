@@ -13,9 +13,17 @@ const environment = {
   PRODUCT_IMAGES_BASE_URL: 'https://images.example.com',
   ORDER_EXPIRATION_MINUTES: '15',
   ORDER_ACCESS_TOKEN_SECRET: 'example-secret-of-at-least-32-characters',
+  PAYMENT_GATEWAY_BASE_URL: 'https://sandbox.payment-gateway.example/v1',
+  PAYMENT_GATEWAY_PRIVATE_KEY: 'example-private-key',
+  PAYMENT_GATEWAY_INTEGRITY_SECRET: 'example-integrity-secret',
 };
 
 const databaseVariables = Object.keys(database);
+const gatewayVariables = [
+  'PAYMENT_GATEWAY_BASE_URL',
+  'PAYMENT_GATEWAY_PRIVATE_KEY',
+  'PAYMENT_GATEWAY_INTEGRITY_SECRET',
+];
 
 function without(name: string) {
   return Object.fromEntries(
@@ -60,6 +68,9 @@ describe('envSchema', () => {
         PRODUCT_IMAGES_BASE_URL: 'https://images.example.com',
         ORDER_EXPIRATION_MINUTES: 15,
         ORDER_ACCESS_TOKEN_SECRET: 'example-secret-of-at-least-32-characters',
+        PAYMENT_GATEWAY_BASE_URL: 'https://sandbox.payment-gateway.example/v1',
+        PAYMENT_GATEWAY_PRIVATE_KEY: 'example-private-key',
+        PAYMENT_GATEWAY_INTEGRITY_SECRET: 'example-integrity-secret',
       });
     });
 
@@ -115,6 +126,38 @@ describe('envSchema', () => {
           ORDER_ACCESS_TOKEN_SECRET: 'a'.repeat(31),
         }).success,
       ).toBe(false);
+    });
+  });
+
+  describe('payment gateway variables', () => {
+    it.each(gatewayVariables)('requires %s', (name) => {
+      const result = envSchema.safeParse(without(name));
+
+      expect(result.error?.issues.map((issue) => issue.path)).toEqual([[name]]);
+    });
+
+    it.each(gatewayVariables)('rejects an empty %s', (name) => {
+      expect(envSchema.safeParse({ ...environment, [name]: '' }).success).toBe(
+        false,
+      );
+    });
+
+    it('rejects a base URL without HTTPS', () => {
+      expect(
+        envSchema.safeParse({
+          ...environment,
+          PAYMENT_GATEWAY_BASE_URL: 'http://payment-gateway.example/v1',
+        }).success,
+      ).toBe(false);
+    });
+
+    it('serves the base URL without the slash at the end', () => {
+      expect(
+        envSchema.parse({
+          ...environment,
+          PAYMENT_GATEWAY_BASE_URL: 'https://payment-gateway.example/v1/',
+        }).PAYMENT_GATEWAY_BASE_URL,
+      ).toBe('https://payment-gateway.example/v1');
     });
   });
 

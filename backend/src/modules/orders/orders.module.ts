@@ -1,3 +1,4 @@
+import { HttpModule, HttpService } from '@nestjs/axios';
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -14,6 +15,7 @@ import {
   ORDER_REPOSITORY,
   type OrderRepository,
 } from './application/ports/order.repository';
+import { PAYMENT_GATEWAY } from './application/ports/payment-gateway';
 import {
   REFERENCE_GENERATOR,
   type ReferenceGenerator,
@@ -23,6 +25,8 @@ import {
   type VariantRepository,
 } from './application/ports/variant.repository';
 import { CreateOrderUseCase } from './application/use-cases/create-order.use-case';
+import { HttpPaymentGateway } from './infrastructure/gateway/http-payment-gateway';
+import { createPaymentGatewayHttpOptions } from './infrastructure/gateway/payment-gateway-http.options';
 import { OrderAccessToken } from './infrastructure/http/order-access-token';
 import { OrdersController } from './infrastructure/http/orders.controller';
 import { BaseFeeEntity } from './infrastructure/persistence/base-fee.entity';
@@ -39,6 +43,10 @@ import { RandomReferenceGenerator } from './infrastructure/random-reference.gene
 
 @Module({
   imports: [
+    HttpModule.registerAsync({
+      inject: [ConfigService],
+      useFactory: createPaymentGatewayHttpOptions,
+    }),
     TypeOrmModule.forFeature([
       CustomerEntity,
       OrderEntity,
@@ -59,6 +67,15 @@ import { RandomReferenceGenerator } from './infrastructure/random-reference.gene
     { provide: VARIANT_REPOSITORY, useClass: TypeOrmVariantRepository },
     { provide: FEE_REPOSITORY, useClass: TypeOrmFeeRepository },
     { provide: REFERENCE_GENERATOR, useClass: RandomReferenceGenerator },
+    {
+      provide: PAYMENT_GATEWAY,
+      useFactory: (http: HttpService, config: ConfigService<Env, true>) =>
+        new HttpPaymentGateway(
+          http,
+          config.get('PAYMENT_GATEWAY_INTEGRITY_SECRET', { infer: true }),
+        ),
+      inject: [HttpService, ConfigService],
+    },
     {
       provide: OrderAccessToken,
       useFactory: (config: ConfigService<Env, true>) =>

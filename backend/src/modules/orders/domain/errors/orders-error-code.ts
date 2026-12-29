@@ -6,6 +6,7 @@ export const OrderErrorCode = {
   InsufficientStock: 'ORDER.INSUFFICIENT_STOCK',
   Duplicate: 'ORDER.DUPLICATE',
   IdempotencyKeyReused: 'ORDER.IDEMPOTENCY_KEY_REUSED',
+  PaymentGatewayUnavailable: 'PAYMENT.GATEWAY_UNAVAILABLE',
 } as const;
 
 export type OrderErrorCode =

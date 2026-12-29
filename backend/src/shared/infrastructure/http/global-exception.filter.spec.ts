@@ -45,6 +45,11 @@ class IdempotencyKeyReusedError extends DomainError {
   readonly kind = DomainErrorKind.Unprocessable;
 }
 
+class GatewayUnavailableError extends DomainError {
+  readonly code = 'PAYMENT.GATEWAY_UNAVAILABLE';
+  readonly kind = DomainErrorKind.Unavailable;
+}
+
 const STOCK = new Map([['lamp', 2]]);
 
 function findStock(
@@ -93,6 +98,11 @@ class ReservationsController {
   @Get('unprocessable')
   unprocessable() {
     return valueOrThrow(err(new IdempotencyKeyReusedError('Key reused')));
+  }
+
+  @Get('unavailable')
+  unavailable() {
+    return valueOrThrow(err(new GatewayUnavailableError('No answer')));
   }
 
   @Get('broken')
@@ -203,6 +213,19 @@ describe('GlobalExceptionFilter', () => {
         error: 'Conflict',
         statusCode: 409,
         errorCode: 'PRODUCT.INSUFFICIENT_STOCK',
+      });
+    });
+
+    it('answers 503 with the error code for an error of kind unavailable', async () => {
+      const response = await request(app.getHttpServer())
+        .get('/reservations/unavailable')
+        .expect(503);
+
+      expect(response.body).toEqual({
+        message: 'No answer',
+        error: 'Service Unavailable',
+        statusCode: 503,
+        errorCode: 'PAYMENT.GATEWAY_UNAVAILABLE',
       });
     });
 
