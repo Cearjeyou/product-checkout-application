@@ -3,7 +3,11 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router';
-import { createStore } from '@/app/store.ts';
+import { createStore, type AppStore } from '@/app/store.ts';
+import {
+  orderPlaced,
+  purchaseStarted,
+} from '@/features/payment/purchaseSlice.ts';
 import CardProvider from '@/features/payment/CardProvider.tsx';
 import type { Product, ProductVariant } from '@/features/products/product.ts';
 import CartLink from './CartLink.tsx';
@@ -41,6 +45,7 @@ const derby = createProduct('derby', 'Derby Café', 34990000, [
 describe('CartPage', () => {
   const fetchMock = jest.spyOn(globalThis, 'fetch');
   let responses: Record<string, () => Promise<Response>>;
+  let prepare: (store: AppStore) => void;
 
   function renderPage(...items: [string, string, number][]) {
     const store = createStore();
@@ -48,6 +53,8 @@ describe('CartPage', () => {
       const item: CartItem = { productId, variantId, quantity };
       store.dispatch(itemAdded(item));
     });
+
+    prepare(store);
 
     render(
       <Provider store={store}>
@@ -85,6 +92,8 @@ describe('CartPage', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
+    prepare = () => {};
     responses = {
       running: () => Promise.resolve(Response.json(running)),
       derby: () => Promise.resolve(Response.json(derby)),
@@ -225,6 +234,32 @@ describe('CartPage', () => {
     const line = await findLine('Tenis Nube');
 
     expect(line.getByText(/ya no está disponible/)).toBeVisible();
+  });
+
+  it('counts as available the units that its own order reserved', async () => {
+    prepare = (store) => {
+      store.dispatch(
+        purchaseStarted({
+          idempotencyKey: 'key',
+          request: '{}',
+          items: [{ variantId: 'running-40', quantity: 2 }],
+        }),
+      );
+      store.dispatch(
+        orderPlaced({
+          reference: 'ORD-1',
+          accessToken: 'access-token',
+          transactionReference: 'TRX-1',
+        }),
+      );
+    };
+    renderPage(['running', 'running-40', 2], ['running', 'running-39', 1]);
+
+    const line = await findLine('Tenis Nube, talla 40');
+
+    expect(line.queryByText(/agotó/)).not.toBeInTheDocument();
+    expect(line.getByRole('button', { name: 'Una unidad más' })).toBeDisabled();
+    expect(getPayButton()).toBeEnabled();
   });
 
   it('shows that the cart is loading', () => {

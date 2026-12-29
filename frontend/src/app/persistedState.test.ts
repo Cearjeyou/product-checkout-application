@@ -30,6 +30,8 @@ const delivery: Delivery = {
 const purchase: PurchaseState = {
   idempotencyKey: '8e03978e-40d5-43e8-bc93-6894a57f9324',
   request: '{}',
+  items: [{ variantId: 'variant', quantity: 1 }],
+  isPaid: false,
   order: {
     reference: 'ORD-1',
     accessToken: 'access-token',

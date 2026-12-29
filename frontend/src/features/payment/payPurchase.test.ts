@@ -189,6 +189,50 @@ describe('payPurchase', () => {
     expect(callsTo(PAYMENT)).toHaveLength(0);
   });
 
+  it.each(['DECLINED', 'ERROR'])(
+    'pays again the same order after a payment in %s',
+    async (status) => {
+      answers['/orders'] = [
+        placedOrder(1, { transaction: { reference: 'TRX-1', status } }),
+      ];
+      answers['/orders/ORD-1/transactions'] = [
+        answer({ reference: 'TRX-2', status: 'PENDING' }, 201),
+      ];
+      answers['/orders/ORD-1/transactions/TRX-2/payment'] = [answer({})];
+      const store = startCheckout();
+
+      await payPurchase(store, card);
+
+      const [retry] = callsTo('/orders/ORD-1/transactions');
+      expect(retry.headers).toMatchObject({
+        Authorization: 'Bearer access-1',
+        'Idempotency-Key': expect.stringMatching(/^[\da-f-]{36}$/),
+      });
+      expect(callsTo(PAYMENT)).toHaveLength(0);
+      expect(callsTo('/orders/ORD-1/transactions/TRX-2/payment')).toHaveLength(
+        1,
+      );
+      expect(store.getState().purchase?.order).toMatchObject({
+        reference: 'ORD-1',
+        transactionReference: 'TRX-2',
+      });
+    },
+  );
+
+  it('does not charge again an order closed after its payment was approved', async () => {
+    answers['/orders'] = [
+      placedOrder(1, {
+        status: 'EXPIRED',
+        transaction: { reference: 'TRX-1', status: 'APPROVED' },
+      }),
+    ];
+
+    await payPurchase(startCheckout(), card);
+
+    expect(callsTo('/orders')).toHaveLength(1);
+    expect(callsTo(PAYMENT)).toHaveLength(0);
+  });
+
   it('creates another order when the previous one expired', async () => {
     answers['/orders'] = [
       placedOrder(1, { status: 'EXPIRED' }),

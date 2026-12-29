@@ -1,24 +1,27 @@
 import { formatPrice } from '@/shared/formatPrice.ts';
-import type { Quote } from './summaryQueries.ts';
+import type { Breakdown } from './summaryQueries.ts';
 
-interface QuoteBreakdownProps {
-  quote: Quote;
+interface AmountsBreakdownProps {
+  breakdown: Breakdown;
 }
 
-function QuoteBreakdown({ quote }: QuoteBreakdownProps) {
+function AmountsBreakdown({ breakdown }: AmountsBreakdownProps) {
   const format = (amountInCents: number) =>
-    formatPrice(amountInCents, quote.currency);
+    formatPrice(amountInCents, breakdown.currency);
   const amounts = [
-    ['Subtotal', quote.subtotalInCents],
-    ['Tarifa base', quote.baseFeeInCents],
-    ['Envío', quote.deliveryFeeInCents],
+    ['Subtotal', breakdown.subtotalInCents],
+    ['Tarifa base', breakdown.baseFeeInCents],
+    ['Envío', breakdown.deliveryFeeInCents],
   ] as const;
 
   return (
     <div className="grid gap-4">
       <ul aria-label="Productos" className="grid gap-4">
-        {quote.items.map((item) => (
-          <li key={item.variantId} className="flex justify-between gap-4">
+        {breakdown.items.map((item) => (
+          <li
+            key={`${item.productName} ${item.size}`}
+            className="flex justify-between gap-4"
+          >
             <div className="min-w-0">
               <p className="font-medium wrap-break-word">{item.productName}</p>
               <p className="text-sm text-muted">
@@ -39,11 +42,11 @@ function QuoteBreakdown({ quote }: QuoteBreakdownProps) {
         ))}
         <div className="flex flex-wrap justify-between gap-x-4 border-t border-ink/20 pt-4 text-xl font-medium">
           <dt>Total</dt>
-          <dd>{format(quote.totalInCents)}</dd>
+          <dd>{format(breakdown.totalInCents)}</dd>
         </div>
       </dl>
     </div>
   );
 }
 
-export default QuoteBreakdown;
+export default AmountsBreakdown;

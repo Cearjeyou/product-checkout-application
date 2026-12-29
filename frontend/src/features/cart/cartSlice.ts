@@ -1,5 +1,6 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import { z } from 'zod';
+import { purchaseCompleted } from '@/features/payment/purchaseSlice.ts';
 
 export const MAX_UNITS_PER_SIZE = 10;
 export const MAX_SIZES_PER_CART = 20;
@@ -56,6 +57,9 @@ const cartSlice = createSlice({
     itemRemoved(state, { payload: variantId }: PayloadAction<string>) {
       state.items = state.items.filter((item) => item.variantId !== variantId);
     },
+  },
+  extraReducers: (builder) => {
+    builder.addCase(purchaseCompleted, () => initialState);
   },
   selectors: {
     selectCartItems: (state) => state.items,
